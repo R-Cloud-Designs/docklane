@@ -1270,3 +1270,16 @@ final class FullScreenMemoryTests: XCTestCase {
         XCTAssertFalse(memory.takeRestore(42), "a later, ordinary restore stays windowed")
     }
 }
+
+final class FocusRequestsTests: XCTestCase {
+    // Measured: ⌘Tab to Claude, then within 200 ms ⌘Tab Tab to ChatGPT. Claude's check 300 ms
+    // later saw ChatGPT in front and pulled Claude back (6 of 6 runs ended on Claude).
+    func testANewerRequestCancelsTheOlderRetry() {
+        var requests = FocusRequests()
+        let first = requests.begin()
+        XCTAssertTrue(requests.isCurrent(first))
+        let second = requests.begin()
+        XCTAssertFalse(requests.isCurrent(first))
+        XCTAssertTrue(requests.isCurrent(second))
+    }
+}

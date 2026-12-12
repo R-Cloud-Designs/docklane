@@ -12,10 +12,13 @@ import ApplicationServices
 ///    false here even though the request will be honoured,
 /// 4. raise the window's Accessibility element (found even on other Spaces),
 /// 5. fall back to plain app activation when the exact-window path is unavailable,
-/// 6. check a moment later that the window really has focus and retry once,
+/// 6. check a moment later that the window really has focus and retry once, unless a newer
+///    request has replaced this one,
 /// 7. never leave Docklane holding focus.
 @MainActor
 public enum WindowFocuser {
+    private static var requests = FocusRequests()
+
     /// Returns false when the window's app is gone; the caller should then hand focus back
     /// to whichever app was in front before Docklane.
     @discardableResult
@@ -24,6 +27,7 @@ public enum WindowFocuser {
             return false
         }
         if app.isHidden { app.unhide() }
+        let request = requests.begin()
 
         NSApp.activate()
         if !frontWindow(window.id, pid: window.pid) {
@@ -37,7 +41,8 @@ public enum WindowFocuser {
         // has focus, otherwise try once more, and make sure focus moved on from Docklane.
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(300))
-            guard !app.isTerminated else { return }
+            // A newer request (the next ⌘Tab, another click) owns focus now.
+            guard requests.isCurrent(request), !app.isTerminated else { return }
             if !hasFocus(window) {
                 if app.isHidden { app.unhide() }
                 if !frontWindow(window.id, pid: window.pid) { app.activate() }
