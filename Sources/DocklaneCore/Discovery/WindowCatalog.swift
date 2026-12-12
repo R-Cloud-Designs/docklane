@@ -60,15 +60,18 @@ public enum WindowFilter {
     ///   are on one; nil when that is unknown, then nothing is dropped as a ghost),
     /// - duplicates: off-screen entries of one app with the same title, position and size are
     ///   one window reported twice (full-screen apps do this); the first is kept.
-    /// Separate windows that merely share a title (two "New Incognito Tab") differ in position.
+    /// Separate windows that merely share a title (two "New Incognito Tab") differ in position,
+    /// or sit on different desktops (`spacesOf`, when known).
     public static func resolving(_ records: [WindowRecord], located: Set<WindowNumber>?,
-                                 minimized: Set<WindowNumber>) -> [WindowRecord] {
+                                 minimized: Set<WindowNumber>,
+                                 spacesOf: [WindowNumber: [UInt64]] = [:]) -> [WindowRecord] {
         var seen = Set<String>()
         return records.filter { record in
             guard !record.isOnScreen else { return true }
             if let located, !located.contains(record.id), !minimized.contains(record.id) { return false }
             let frame = record.bounds.integral
-            let key = "\(record.pid)|\(record.title)|\(frame.minX),\(frame.minY)|\(frame.width)x\(frame.height)"
+            let spaces = (spacesOf[record.id] ?? []).sorted().map(String.init).joined(separator: ",")
+            let key = "\(record.pid)|\(record.title)|\(frame.minX),\(frame.minY)|\(frame.width)x\(frame.height)|\(spaces)"
             return seen.insert(key).inserted
         }
     }
@@ -102,7 +105,7 @@ public enum WindowCatalog {
         let spaces = SpaceDirectory.snapshot(for: candidates.map(\.id))
         let placements = spaces?.placements
         let records = WindowFilter.resolving(candidates, located: placements.map { Set($0.keys) },
-                                             minimized: minimized)
+                                             minimized: minimized, spacesOf: spaces?.windowSpaces ?? [:])
 
         let windows = records.compactMap { record -> DockWindow? in
             guard let app = appsByPID[record.pid] else { return nil }

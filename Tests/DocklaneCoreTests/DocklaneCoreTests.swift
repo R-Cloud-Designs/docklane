@@ -64,6 +64,14 @@ final class WindowFilterTests: XCTestCase {
         XCTAssertEqual(WindowFilter.resolving([first, second], located: [1, 2], minimized: []).map(\.id), [1, 2])
     }
 
+    func testIdenticalWindowsOnDifferentDesktopsAreTwoWindows() {
+        let records = [makeRecord(1, onScreen: false), makeRecord(2, onScreen: false)]
+        XCTAssertEqual(WindowFilter.resolving(records, located: [1, 2], minimized: [],
+                                              spacesOf: [1: [3], 2: [5]]).map(\.id), [1, 2])
+        XCTAssertEqual(WindowFilter.resolving(records, located: [1, 2], minimized: [],
+                                              spacesOf: [1: [3], 2: [3]]).map(\.id), [1])
+    }
+
     func testOffScreenWindowOnNoSpaceIsAGhost() {
         let records = [makeRecord(1, onScreen: false), makeRecord(2, onScreen: false), makeRecord(3)]
         XCTAssertEqual(WindowFilter.resolving(records, located: [2], minimized: []).map(\.id), [2, 3],
@@ -719,6 +727,15 @@ final class SpaceNavigationTests: XCTestCase {
     func testGoesToTheMostRecentWindowOfThatSpace() {
         let windows = [win(1, on: 652), win(2, on: 681), win(3, on: 681)]
         XCTAssertEqual(SpaceNavigation.move(to: claude, spaces: spaces, windows: windows, shortcuts: arrows), .focus(2))
+    }
+
+    func testAWindowOnEveryDesktopDoesNotKeepYouWhereYouAre() {
+        let everywhere = DockWindow(id: 9, pid: 1, bundleID: "a", appName: "A", title: "", bounds: .zero,
+                                    isOnScreen: true, isMinimized: false, spaceIDs: [3, 652])
+        XCTAssertEqual(SpaceNavigation.move(to: desktop1, spaces: spaces, windows: [everywhere, win(4, on: 3)],
+                                            shortcuts: arrows), .focus(4))
+        XCTAssertEqual(SpaceNavigation.move(to: desktop1, spaces: spaces, windows: [everywhere], shortcuts: arrows),
+                       .press(SystemShortcut(keyCode: 123, modifiers: 0x840000), times: 2))
     }
 
     func testMinimizedWindowsDoNotCount() {

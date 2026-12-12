@@ -67,7 +67,13 @@ public enum SpaceNavigation {
                             shortcuts: SpaceShortcuts) -> Move {
         // Landing on the window last used there is what clicking the space in Mission
         // Control does, and it works for full-screen spaces and other displays alike.
-        if let window = windows.first(where: { $0.spaceIDs.contains(target.id) && !$0.isMinimized }) {
+        // A window also on a space shown now (assigned to all desktops) is already in view:
+        // focusing it would not leave the current space.
+        let shown = Set(spaces.filter(\.isShown).map(\.id))
+        if let window = windows.first(where: {
+            $0.spaceIDs.contains(target.id) && !$0.isMinimized
+                && (target.isShown || shown.isDisjoint(with: $0.spaceIDs))
+        }) {
             return .focus(window.id)
         }
         if target.isShown { return .none }
