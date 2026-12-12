@@ -1283,3 +1283,25 @@ final class FocusRequestsTests: XCTestCase {
         XCTAssertTrue(requests.isCurrent(second))
     }
 }
+
+final class PressGestureTests: XCTestCase {
+    func testAStillPressIsAClick() {
+        let press = PressGesture(at: CGPoint(x: 10, y: 10))
+        XCTAssertTrue(press.isClick(endingAt: CGPoint(x: 11, y: 10)))
+    }
+
+    // The live preview measured only the last drag step, so ending a drag with a pause
+    // switched to the window as if it were clicked.
+    func testADragEndingWithAPauseIsNotAClick() {
+        var press = PressGesture(at: CGPoint(x: 10, y: 10))
+        press.dragged(to: CGPoint(x: 60, y: 40))
+        press.dragged(to: CGPoint(x: 120, y: 80))
+        XCTAssertFalse(press.isClick(endingAt: CGPoint(x: 120, y: 80)))
+    }
+
+    func testADragBackToTheStartIsNotAClick() {
+        var press = PressGesture(at: CGPoint(x: 10, y: 10))
+        press.dragged(to: CGPoint(x: 60, y: 10))
+        XCTAssertFalse(press.isClick(endingAt: CGPoint(x: 10, y: 10)))
+    }
+}

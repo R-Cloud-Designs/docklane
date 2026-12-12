@@ -295,11 +295,9 @@ final class WindowSwitcher {
         // Focusing talks to other apps; do it after the event tap has returned.
         let previousApp = previousApp
         DispatchQueue.main.async {
-            if let target, target.isAppWithoutWindows {
-                WindowActions.reopen(pid: target.pid)
+            if let target, target.isAppWithoutWindows ? WindowActions.reopen(pid: target.pid) : WindowFocuser.focus(target) {
                 return
             }
-            if let target, WindowFocuser.focus(target) { return }
             if NSWorkspace.shared.frontmostApplication?.processIdentifier == getpid() {
                 previousApp?.activate()
             }

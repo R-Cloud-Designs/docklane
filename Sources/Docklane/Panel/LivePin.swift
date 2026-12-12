@@ -50,6 +50,7 @@ final class LivePinPanel: NSPanel {
     private var receiver: FrameReceiver?
     private var fallback: Timer?
     private var dragStart: NSPoint?
+    private var press: PressGesture?
 
     private static let width: CGFloat = 320
     private static let margin: CGFloat = 16
@@ -89,6 +90,7 @@ final class LivePinPanel: NSPanel {
         imageLayer.autoresizingMask = [.layerWidthSizable, .layerHeightSizable]
         imageLayer.contentsGravity = .resizeAspectFill
         content.layer?.addSublayer(imageLayer)
+        content.layerUsesCoreImageFilters = true
 
         closeButton.bezelStyle = .circular
         closeButton.isBordered = false
@@ -103,6 +105,17 @@ final class LivePinPanel: NSPanel {
         content.addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
                                                owner: self, userInfo: nil))
         contentView = content
+        applyPrivacy()
+    }
+
+    /// Blurred apps stay blurred here too, as in every other preview; follows the setting live.
+    private func applyPrivacy() {
+        let isPrivate = withObservationTracking {
+            AppSettings.shared.isPrivate(window.bundleID)
+        } onChange: { [weak self] in
+            Task { @MainActor in self?.applyPrivacy() }
+        }
+        imageLayer.filters = isPrivate ? [CIFilter(name: "CIGaussianBlur", parameters: [kCIInputRadiusKey: 14])].compactMap { $0 } : nil
     }
 
     override var canBecomeKey: Bool { false }
@@ -111,18 +124,22 @@ final class LivePinPanel: NSPanel {
     override func mouseExited(with event: NSEvent) { closeButton.isHidden = true }
 
     // A click switches to the window; a drag moves the pin.
-    override func mouseDown(with event: NSEvent) { dragStart = NSEvent.mouseLocation }
+    override func mouseDown(with event: NSEvent) {
+        dragStart = NSEvent.mouseLocation
+        press = PressGesture(at: NSEvent.mouseLocation)
+    }
 
     override func mouseDragged(with event: NSEvent) {
         guard let start = dragStart else { return }
         let now = NSEvent.mouseLocation
         setFrameOrigin(CGPoint(x: frame.minX + now.x - start.x, y: frame.minY + now.y - start.y))
         dragStart = now
+        press?.dragged(to: now)
     }
 
     override func mouseUp(with event: NSEvent) {
-        defer { dragStart = nil }
-        guard event.clickCount >= 1, let start = dragStart, hypot(NSEvent.mouseLocation.x - start.x, NSEvent.mouseLocation.y - start.y) < 3 else { return }
+        defer { dragStart = nil; press = nil }
+        guard event.clickCount >= 1, press?.isClick(endingAt: NSEvent.mouseLocation) == true else { return }
         if let current = WindowEngine.shared.windows.first(where: { $0.id == window.id }) {
             WindowFocuser.focus(current)
         }

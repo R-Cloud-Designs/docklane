@@ -70,6 +70,9 @@ final class PanelController {
     }
 
     private func registerHotKeys() {
+        // Free both first: moving one shortcut onto the other's old keys must not be refused
+        // because the other still holds them.
+        HotKeyCenter.shared.unregister(id: HotKeyCenter.Slot.navigate.rawValue)
         HotKeyCenter.shared.register(settings.hotKey, for: .toggleHiding) { [weak self] in self?.toggle() }
         // The same combination for both would silently do only one of them: leave the second
         // off (Settings says so) instead.

@@ -148,17 +148,20 @@ public enum WindowActions {
     /// Brings a running app forward the way clicking its Dock icon does: macOS sends it a
     /// "reopen" event, so an app without windows opens one (Xcode's welcome window, Keychain
     /// Access's main window). Used for apps the window switcher lists without windows.
-    public static func reopen(pid: pid_t) {
-        guard let app = NSRunningApplication(processIdentifier: pid), !app.isTerminated else { return }
+    /// Returns false when the app is gone.
+    @discardableResult
+    public static func reopen(pid: pid_t) -> Bool {
+        guard let app = NSRunningApplication(processIdentifier: pid), !app.isTerminated else { return false }
         if app.isHidden { app.unhide() }
         NSApp.activate()
         guard let url = app.bundleURL else {
             app.activate()
-            return
+            return true
         }
         let configuration = NSWorkspace.OpenConfiguration()
         configuration.activates = true
         NSWorkspace.shared.openApplication(at: url, configuration: configuration)
+        return true
     }
 
     /// Launches (or activates) an app, e.g. a pinned app without windows.
