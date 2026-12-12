@@ -10,6 +10,10 @@ final class DesktopModel {
     var spaces: [SpaceInfo] = []
     var selection = 0
     var columns = 1
+    /// Hover selects only after the pointer moves (see HoverGate).
+    @ObservationIgnored var hoverGate = HoverGate()
+
+    func anchorHover() { hoverGate.reset(at: NSEvent.mouseLocation) }
 }
 
 /// ⌥Tab for desktops: every desktop and full-screen space as a miniature, in Mission Control
@@ -103,6 +107,7 @@ final class DesktopSwitcher {
         guard isActive, !model.spaces.isEmpty else { return isActive }
         let count = model.spaces.count
         model.selection = ((model.selection + delta) % count + count) % count
+        model.anchorHover()
         return true
     }
 
@@ -116,6 +121,7 @@ final class DesktopSwitcher {
         guard spaces.count > 1 else { return false }
         model.spaces = spaces
         model.selection = DesktopStart.selection(spaces: spaces, recent: engine.recentSpaces, reverse: reverse)
+        model.anchorHover()
         previousApp = NSWorkspace.shared.frontmostApplication
 
         let panel = self.panel ?? makePanel()
@@ -249,7 +255,9 @@ struct DesktopSwitcherView: View {
                         windows: byRecency.filter { $0.spaceIDs.contains(space.id) && !$0.isMinimized }.reversed(),
                         isSelected: index == model.selection
                     )
-                    .onHover { if $0 { model.selection = index } }
+                    .onHover { inside in
+                        if inside, model.hoverGate.accepts(NSEvent.mouseLocation) { model.selection = index }
+                    }
                     .onTapGesture { onChoose(index) }
                 }
             }
