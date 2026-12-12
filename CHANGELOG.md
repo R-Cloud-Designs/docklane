@@ -6,6 +6,23 @@ All notable changes to Docklane are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- A full-screen window sent to the Dock (C or M in the window switcher, Minimize in the panel)
+  returns to full screen when it is restored, however it is restored
+
+### Fixed
+
+- Window and desktop switchers: releasing ⌘ (or ⌥) could switch to the card under the pointer
+  instead of the selected one, because the panel opening under a resting pointer counted as a
+  hover. Hover now selects only after the pointer moves
+- Switching again within a moment of a switch could bring the previous window back, because the
+  earlier switch's focus check pulled its own window over the new one
+- Pinned live previews of blurred apps are blurred too
+- Ending a drag of a pinned live preview no longer switches to its window
+- Swapping the Show/Hide and navigation shortcuts no longer turns both off
+- Choosing an app without windows that has just quit hands focus back to the app you were in
+
 ## [0.2.1] — 2026-10-11
 
 ### Added
