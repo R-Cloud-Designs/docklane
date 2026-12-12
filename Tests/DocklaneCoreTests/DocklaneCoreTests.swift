@@ -1234,3 +1234,39 @@ final class FullScreenExitTests: XCTestCase {
         XCTAssertTrue(FullScreenExit.hasLanded(spaces: [3], fullScreenSpaces: [1058], isListed: true))
     }
 }
+
+final class HoverGateTests: XCTestCase {
+    // Measured: 9 of 10 ⌘Tab presses got a hover from the panel opening under a resting
+    // pointer, and 7 of 10 then switched to the card under it instead of the selected one.
+    func testPanelOpeningUnderARestingPointerDoesNotSelect() {
+        var gate = HoverGate()
+        gate.reset(at: CGPoint(x: 500, y: 400))
+        XCTAssertFalse(gate.accepts(CGPoint(x: 500, y: 400)))
+    }
+
+    func testMovingThePointerSelects() {
+        var gate = HoverGate()
+        gate.reset(at: CGPoint(x: 500, y: 400))
+        XCTAssertTrue(gate.accepts(CGPoint(x: 540, y: 400)))
+    }
+
+    func testCardsScrollingUnderAStillPointerDoNotSelect() {
+        var gate = HoverGate()
+        gate.reset(at: CGPoint(x: 500, y: 400))
+        XCTAssertTrue(gate.accepts(CGPoint(x: 540, y: 400)))
+        // The keyboard moved the selection and the grid scrolled under the pointer.
+        gate.reset(at: CGPoint(x: 540, y: 400))
+        XCTAssertFalse(gate.accepts(CGPoint(x: 540, y: 400)))
+        XCTAssertTrue(gate.accepts(CGPoint(x: 541, y: 402)))
+    }
+}
+
+final class FullScreenMemoryTests: XCTestCase {
+    func testRestoresFullScreenOnceForWindowsSentToTheDockFromFullScreen() {
+        var memory = FullScreenMemory()
+        memory.remember(42)
+        XCTAssertFalse(memory.takeRestore(7))
+        XCTAssertTrue(memory.takeRestore(42))
+        XCTAssertFalse(memory.takeRestore(42), "a later, ordinary restore stays windowed")
+    }
+}

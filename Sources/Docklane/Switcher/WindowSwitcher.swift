@@ -17,6 +17,12 @@ final class SwitcherModel {
     var columns = 1
     var isSearching = false
     var query = ""
+    /// Hover selects only after the pointer moves (see HoverGate).
+    @ObservationIgnored var hoverGate = HoverGate()
+
+    /// The keyboard (or the switcher itself) set the selection: hover must not undo it
+    /// until the pointer moves.
+    func anchorHover() { hoverGate.reset(at: NSEvent.mouseLocation) }
 }
 
 
@@ -150,6 +156,7 @@ final class WindowSwitcher {
         stayOnRelease = false
         let count = model.items.count
         model.selection = ((model.selection + delta) % count + count) % count
+        model.anchorHover()
         return true
     }
 
@@ -159,6 +166,7 @@ final class WindowSwitcher {
             WindowSearch.matches($0, label: engine.label(for: $0), query: model.query)
         }
         model.selection = 0
+        model.anchorHover()
     }
 
     private enum AfterAction { case removeApp, removeWindow }
@@ -181,6 +189,7 @@ final class WindowSwitcher {
             DispatchQueue.main.async { [weak self] in self?.finishOnRelease() }
         } else {
             model.selection = min(model.selection, max(model.items.count - 1, 0))
+            model.anchorHover()
             layoutPanel()
         }
         return true
@@ -203,6 +212,7 @@ final class WindowSwitcher {
         model.isSearching = false
         model.query = ""
         model.selection = selection
+        model.anchorHover()
         previousApp = front
         stayOnRelease = false
         quitPIDs = []
@@ -442,7 +452,9 @@ struct SwitcherView: View {
                                     isPlayingAudio: carriers.contains(window.id) && engine.isPlayingAudio(window)
                                 )
                                 .id(window.id)
-                                .onHover { if $0 { model.selection = index } }
+                                .onHover { inside in
+                                    if inside, model.hoverGate.accepts(NSEvent.mouseLocation) { model.selection = index }
+                                }
                                 .onTapGesture { onChoose(index) }
                             }
                         }

@@ -14,6 +14,7 @@ public enum WindowActions {
         }
         let screenSize = size(of: element)
         let fullScreenSpaces = SpaceDirectory.spaces(of: window.id)
+        fullScreenMemory.remember(window.id)
         AXUIElementSetAttributeValue(element, fullScreenAttribute, kCFBooleanFalse)
         Task { @MainActor in
             // The attribute flips at once but the animation takes a moment, and a minimize
@@ -36,6 +37,26 @@ public enum WindowActions {
             for _ in 0..<3 where !AccessibilityInspector.isMinimized(element) {
                 AXUIElementSetAttributeValue(element, kAXMinimizedAttribute as CFString, kCFBooleanTrue)
                 try? await Task.sleep(for: .milliseconds(300))
+            }
+            // Never reached the Dock: a later ordinary restore must not turn full screen on.
+            if !AccessibilityInspector.isMinimized(element) { _ = fullScreenMemory.takeRestore(window.id) }
+        }
+    }
+
+    private static var fullScreenMemory = FullScreenMemory()
+
+    /// A window came back from the Dock (any way: Dock click, Docklane, the app). If it left
+    /// full screen only to be minimized, it returns to full screen. The request is ignored
+    /// while the restore animation runs, so it is repeated until it holds (up to ~3 s).
+    public static func windowRestored(_ element: AXUIElement) {
+        guard let number = AccessibilityInspector.windowNumber(of: element),
+              fullScreenMemory.takeRestore(number) else { return }
+        Task { @MainActor in
+            for _ in 0..<10 {
+                try? await Task.sleep(for: .milliseconds(300))
+                if isFullScreen(element) { return }
+                guard !AccessibilityInspector.isMinimized(element) else { continue }
+                AXUIElementSetAttributeValue(element, fullScreenAttribute, kCFBooleanTrue)
             }
         }
     }

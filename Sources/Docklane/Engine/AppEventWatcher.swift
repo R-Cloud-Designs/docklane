@@ -124,7 +124,10 @@ final class AppEventWatcher {
         var pid: pid_t = 0
         AXUIElementGetPid(element, &pid)
         let watcher = Unmanaged<AppEventWatcher>.fromOpaque(refcon).takeUnretainedValue()
+        // Runs on the main thread (see above), so the element never crosses threads.
+        nonisolated(unsafe) let element = element
         MainActor.assumeIsolated {
+            if name == kAXWindowDeminiaturizedNotification { WindowActions.windowRestored(element) }
             watcher.handle(name, pid: pid)
         }
     }
