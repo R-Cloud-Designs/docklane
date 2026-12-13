@@ -53,7 +53,7 @@ enum KeyboardPlacer {
 
     static func perform(_ action: Action) {
         guard let window = frontWindow() else { return NSSound.beep() }
-        let current = WindowActions.cocoaFrame(of: window)
+        let current = WindowActions.liveCocoaFrame(of: window)
         let screens = NSScreen.screens.sorted { $0.frame.minX < $1.frame.minX }
         guard let screen = screens.max(by: { overlap($0, current) < overlap($1, current) }) else { return }
         let frame: CGRect

@@ -115,6 +115,8 @@ final class DesktopSwitcher {
 
     /// Returns false with a single space, so the key combination reaches the frontmost app.
     private func show(reverse: Bool) -> Bool {
+        // One switcher at a time: a window search stays open after ⌘ is released.
+        guard !WindowSwitcher.shared.isOpen else { return false }
         let engine = WindowEngine.shared
         engine.refreshIfPending()
         let spaces = engine.spaces
@@ -246,22 +248,32 @@ struct DesktopSwitcherView: View {
         let byRecency = engine.windowsByRecency()
 
         VStack(spacing: 0) {
-            LazyVGrid(columns: columns, spacing: SwitcherLayout.spacing) {
-                ForEach(Array(model.spaces.enumerated()), id: \.element.id) { index, space in
-                    DesktopCard(
-                        number: index + 1,
-                        space: space,
-                        // Back to front: the most recently used window is drawn last, on top.
-                        windows: byRecency.filter { $0.spaceIDs.contains(space.id) && !$0.isMinimized }.reversed(),
-                        isSelected: index == model.selection
-                    )
-                    .onHover { inside in
-                        if inside, model.hoverGate.accepts(NSEvent.mouseLocation) { model.selection = index }
+            // The panel is at most 90% of the screen high: many desktops scroll, and the
+            // keyboard selection stays in view.
+            ScrollViewReader { proxy in
+                ScrollView(.vertical, showsIndicators: false) {
+                    LazyVGrid(columns: columns, spacing: SwitcherLayout.spacing) {
+                        ForEach(Array(model.spaces.enumerated()), id: \.element.id) { index, space in
+                            DesktopCard(
+                                number: index + 1,
+                                space: space,
+                                // Back to front: the most recently used window is drawn last, on top.
+                                windows: byRecency.filter { $0.spaceIDs.contains(space.id) && !$0.isMinimized }.reversed(),
+                                isSelected: index == model.selection
+                            )
+                            .onHover { inside in
+                                if inside, model.hoverGate.accepts(NSEvent.mouseLocation) { model.selection = index }
+                            }
+                            .onTapGesture { onChoose(index) }
+                            .id(space.id)
+                        }
                     }
-                    .onTapGesture { onChoose(index) }
+                    .padding(SwitcherLayout.padding)
+                }
+                .onChange(of: model.selection) { _, selection in
+                    if model.spaces.indices.contains(selection) { proxy.scrollTo(model.spaces[selection].id) }
                 }
             }
-            .padding(SwitcherLayout.padding)
 
             SwitcherHint(text: DesktopLayout.hint)
         }

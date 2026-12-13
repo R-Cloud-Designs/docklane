@@ -199,6 +199,8 @@ final class WindowSwitcher {
 
     /// Returns false when there is nothing to switch to, so the system shortcut still works.
     private func show(reverse: Bool) -> Bool {
+        // One switcher at a time: both would capture the keyboard.
+        guard !DesktopSwitcher.shared.isOpen else { return false }
         WindowEngine.shared.refreshIfPending()
         let ordered = WindowEngine.shared.switcherOrder()
         guard !ordered.isEmpty else { return false }

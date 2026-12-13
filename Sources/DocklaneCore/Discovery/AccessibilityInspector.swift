@@ -33,18 +33,27 @@ public enum AccessibilityInspector {
         copyValue(window, kAXMinimizedAttribute) as? Bool ?? false
     }
 
+    private static var unresponsive = UnresponsiveApps()
+
     /// Window numbers of minimized windows for the given apps, and the apps that didn't
     /// answer (hung, or busy past the short timeout): their state is unknown, not "none".
     public static func minimizedWindowNumbers(of pids: Set<pid_t>) -> (minimized: Set<WindowNumber>, unanswered: Set<pid_t>) {
         var result: Set<WindowNumber> = []
         var unanswered: Set<pid_t> = []
+        let now = Date()
         for pid in pids {
-            var value: CFTypeRef?
-            let status = AXUIElementCopyAttributeValue(application(pid), kAXWindowsAttribute as CFString, &value)
-            if status == .cannotComplete {
+            if unresponsive.isPaused(pid, at: now) {
                 unanswered.insert(pid)
                 continue
             }
+            var value: CFTypeRef?
+            let status = AXUIElementCopyAttributeValue(application(pid), kAXWindowsAttribute as CFString, &value)
+            if status == .cannotComplete {
+                unresponsive.noteUnanswered(pid, at: now)
+                unanswered.insert(pid)
+                continue
+            }
+            unresponsive.noteAnswered(pid)
             for window in value as? [AXUIElement] ?? [] where isMinimized(window) {
                 if let number = windowNumber(of: window) { result.insert(number) }
             }

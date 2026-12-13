@@ -115,6 +115,20 @@ public enum WindowActions {
                       width: window.bounds.width, height: window.bounds.height)
     }
 
+    /// The window's frame as the app reports it right now (Cocoa coordinates). The catalog's
+    /// bounds lag a move by up to a scan, so a second shortcut press soon after the first would
+    /// start again from where the window was. Falls back to those bounds.
+    public static func liveCocoaFrame(of window: DockWindow) -> CGRect {
+        guard let element = AccessibilityInspector.element(for: window.id, pid: window.pid),
+              let size = size(of: element),
+              let value = AccessibilityInspector.copyValue(element, kAXPositionAttribute),
+              CFGetTypeID(value) == AXValueGetTypeID() else { return cocoaFrame(of: window) }
+        var origin = CGPoint.zero
+        AXValueGetValue(value as! AXValue, .cgPoint, &origin)
+        let mainHeight = NSScreen.screens.first?.frame.height ?? 0
+        return CGRect(x: origin.x, y: mainHeight - origin.y - size.height, width: size.width, height: size.height)
+    }
+
     public static func hideApp(pid: pid_t) {
         NSRunningApplication(processIdentifier: pid)?.hide()
     }

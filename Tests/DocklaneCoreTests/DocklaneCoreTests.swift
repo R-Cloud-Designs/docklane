@@ -1322,3 +1322,23 @@ final class PressGestureTests: XCTestCase {
         XCTAssertFalse(press.isClick(endingAt: CGPoint(x: 10, y: 10)))
     }
 }
+
+final class UnresponsiveAppsTests: XCTestCase {
+    // Measured: each Accessibility ask to a stopped app waited 0.27 s, on every ⌘Tab.
+    func testAHungAppIsNotAskedAgainForAWhile() {
+        var apps = UnresponsiveApps()
+        let start = Date(timeIntervalSince1970: 1000)
+        XCTAssertFalse(apps.isPaused(7, at: start))
+        apps.noteUnanswered(7, at: start)
+        XCTAssertTrue(apps.isPaused(7, at: start.addingTimeInterval(5)))
+        XCTAssertFalse(apps.isPaused(7, at: start.addingTimeInterval(UnresponsiveApps.pause + 1)))
+    }
+
+    func testAnAnswerEndsThePause() {
+        var apps = UnresponsiveApps()
+        let start = Date(timeIntervalSince1970: 1000)
+        apps.noteUnanswered(7, at: start)
+        apps.noteAnswered(7)
+        XCTAssertFalse(apps.isPaused(7, at: start))
+    }
+}
