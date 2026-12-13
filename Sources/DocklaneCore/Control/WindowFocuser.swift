@@ -43,10 +43,29 @@ public enum WindowFocuser {
             try? await Task.sleep(for: .milliseconds(300))
             // A newer request (the next ⌘Tab, another click) owns focus now.
             guard requests.isCurrent(request), !app.isTerminated else { return }
-            if !hasFocus(window) {
+            let placement = SpaceDirectory.snapshot(for: [window.id])?.placements[window.id]
+            switch FocusFollowUp.decide(hasFocus: hasFocus(window), placement: placement) {
+            case .done:
+                break
+            case .refocus:
                 if app.isHidden { app.unhide() }
                 if !frontWindow(window.id, pid: window.pid) { app.activate() }
                 if let element { raise(element) }
+            case .openApp:
+                // `activate()` does nothing for an app that is already active (measured). Opening
+                // it, as the Dock does, makes the app bring its window forward, and macOS goes
+                // to that window's space.
+                guard let url = app.bundleURL else { break }
+                let configuration = NSWorkspace.OpenConfiguration()
+                configuration.activates = true
+                let (number, pid) = (window.id, window.pid)
+                NSWorkspace.shared.openApplication(at: url, configuration: configuration) { _, _ in
+                    Task { @MainActor in
+                        guard requests.isCurrent(request),
+                              let element = AccessibilityInspector.element(for: number, pid: pid) else { return }
+                        raise(element)
+                    }
+                }
             }
             if NSWorkspace.shared.frontmostApplication?.processIdentifier == getpid() {
                 app.activate()

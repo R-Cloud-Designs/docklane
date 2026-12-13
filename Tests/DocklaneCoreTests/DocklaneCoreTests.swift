@@ -1375,3 +1375,21 @@ final class RunningAppsTests: XCTestCase {
         XCTAssertNil(RunningApps.resolve(42, direct: { _ in nil }, listed: { [App(pid: 7, name: "Other")] }, pidOf: \.pid))
     }
 }
+
+final class FocusFollowUpTests: XCTestCase {
+    // Measured live: ChatGPT became active with its full-screen window focused, while the
+    // screen stayed on the space the switch started from; the check took that as done.
+    func testAFocusedWindowOnASpaceNotShownOpensTheApp() {
+        XCTAssertEqual(FocusFollowUp.decide(hasFocus: true, placement: .fullScreen), .openApp)
+        XCTAssertEqual(FocusFollowUp.decide(hasFocus: true, placement: .desktop(2)), .openApp)
+    }
+
+    func testAFocusedWindowInViewIsDone() {
+        XCTAssertEqual(FocusFollowUp.decide(hasFocus: true, placement: .current), .done)
+        XCTAssertEqual(FocusFollowUp.decide(hasFocus: true, placement: nil), .done)
+    }
+
+    func testAWindowWithoutFocusIsAskedAgain() {
+        XCTAssertEqual(FocusFollowUp.decide(hasFocus: false, placement: .current), .refocus)
+    }
+}
