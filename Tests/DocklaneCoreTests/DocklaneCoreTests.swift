@@ -1358,3 +1358,20 @@ final class UnresponsiveAppsTests: XCTestCase {
         XCTAssertFalse(apps.isPaused(7, at: start))
     }
 }
+
+final class RunningAppsTests: XCTestCase {
+    private struct App: Equatable { let pid: pid_t; let name: String }
+
+    // Measured live: the direct lookup returned nil for running apps during desktop switches,
+    // and the switch to the chosen window was dropped as if the app had quit.
+    func testAnAppTheDirectLookupMissesIsFoundInTheRunningList() {
+        let found = RunningApps.resolve(42, direct: { _ in nil },
+                                        listed: { [App(pid: 7, name: "Other"), App(pid: 42, name: "Claude")] },
+                                        pidOf: \.pid)
+        XCTAssertEqual(found, App(pid: 42, name: "Claude"))
+    }
+
+    func testAnAppThatQuitIsNotFound() {
+        XCTAssertNil(RunningApps.resolve(42, direct: { _ in nil }, listed: { [App(pid: 7, name: "Other")] }, pidOf: \.pid))
+    }
+}

@@ -168,7 +168,7 @@ final class WindowEngine {
         if !vanished.isEmpty { scheduleMemoryRelief() }
         // Windows that vanished while their app keeps running were closed: forget their
         // manual position and label so a reused window number can't inherit them.
-        let closed = vanished.filter { NSRunningApplication(processIdentifier: $0.pid) != nil }
+        let closed = vanished.filter { RunningApps.app(for: $0.pid) != nil }
         if !closed.isEmpty {
             memory.forget(Set(closed.map(\.id)))
             saveMemory()

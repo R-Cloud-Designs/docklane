@@ -23,7 +23,7 @@ public enum WindowFocuser {
     /// to whichever app was in front before Docklane.
     @discardableResult
     public static func focus(_ window: DockWindow) -> Bool {
-        guard let app = NSRunningApplication(processIdentifier: window.pid), !app.isTerminated else {
+        guard let app = RunningApps.app(for: window.pid), !app.isTerminated else {
             return false
         }
         if app.isHidden { app.unhide() }

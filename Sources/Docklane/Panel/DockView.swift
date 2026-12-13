@@ -190,7 +190,7 @@ private struct TileDropDelegate: DropDelegate {
         defer { dragging = nil }
         // Finder files carry a file URL; a tile being reordered only carries text.
         guard info.hasItemsConforming(to: [.fileURL]),
-              let appURL = NSRunningApplication(processIdentifier: target.pid)?.bundleURL else { return dragging != nil }
+              let appURL = RunningApps.app(for: target.pid)?.bundleURL else { return dragging != nil }
         FileDrop.load(info.itemProviders(for: [.fileURL])) { urls in
             WindowActions.open(urls, withApplicationAt: appURL)
         }

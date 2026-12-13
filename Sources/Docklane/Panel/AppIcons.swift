@@ -1,4 +1,5 @@
 import AppKit
+import DocklaneCore
 
 /// App icons by process id. `NSRunningApplication(processIdentifier:)` and its `icon` are
 /// LaunchServices round trips; views used to ask for them on every redraw.
@@ -10,7 +11,7 @@ enum AppIcons {
     static func icon(for pid: pid_t) -> NSImage? {
         if let icon = byPID[pid] { return icon }
         observeTerminations()
-        guard let icon = NSRunningApplication(processIdentifier: pid)?.icon else { return nil }
+        guard let icon = RunningApps.app(for: pid)?.icon else { return nil }
         byPID[pid] = icon
         return icon
     }

@@ -94,7 +94,7 @@ final class AppEventWatcher {
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.retryDelays[attempt]) { [weak self] in
             MainActor.assumeIsolated {
                 guard let self, self.observers[pid] == nil,
-                      NSRunningApplication(processIdentifier: pid)?.isTerminated == false else { return }
+                      RunningApps.app(for: pid)?.isTerminated == false else { return }
                 self.watch(pid)
             }
         }

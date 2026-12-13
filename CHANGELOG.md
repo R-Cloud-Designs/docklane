@@ -13,6 +13,8 @@ All notable changes to Docklane are listed here. The format follows
 
 ### Fixed
 
+- Switching to a window sometimes did nothing: the app's lookup by process id could come back
+  empty while the app was running, and the switch was dropped as if the app had quit
 - Window and desktop switchers: releasing ⌘ (or ⌥) could switch to the card under the pointer
   instead of the selected one, because the panel opening under a resting pointer counted as a
   hover. Hover now selects only after the pointer moves

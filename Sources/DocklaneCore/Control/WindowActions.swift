@@ -130,16 +130,16 @@ public enum WindowActions {
     }
 
     public static func hideApp(pid: pid_t) {
-        NSRunningApplication(processIdentifier: pid)?.hide()
+        RunningApps.app(for: pid)?.hide()
     }
 
     public static func quitApp(pid: pid_t) {
-        NSRunningApplication(processIdentifier: pid)?.terminate()
+        RunningApps.app(for: pid)?.terminate()
     }
 
     /// The Dock's "New Window": bring the app forward, then send it ⌘N.
     public static func newWindow(pid: pid_t) {
-        guard let app = NSRunningApplication(processIdentifier: pid) else { return }
+        guard let app = RunningApps.app(for: pid) else { return }
         NSApp.activate()
         app.activate()
         Task { @MainActor in
@@ -165,7 +165,7 @@ public enum WindowActions {
     /// Returns false when the app is gone.
     @discardableResult
     public static func reopen(pid: pid_t) -> Bool {
-        guard let app = NSRunningApplication(processIdentifier: pid), !app.isTerminated else { return false }
+        guard let app = RunningApps.app(for: pid), !app.isTerminated else { return false }
         if app.isHidden { app.unhide() }
         NSApp.activate()
         guard let url = app.bundleURL else {
