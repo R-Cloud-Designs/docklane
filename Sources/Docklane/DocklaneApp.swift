@@ -17,6 +17,22 @@ struct DocklaneApp: App {
         Settings {
             SettingsView()
         }
+        .commands {
+            CommandGroup(replacing: .appSettings) { SettingsMenuItem() }
+        }
+    }
+}
+
+/// The app menu's Settings… item (⌘,), routed through `SettingsWindow` like the popover's button.
+private struct SettingsMenuItem: View {
+    @Environment(\.openSettings) private var openSettings
+
+    var body: some View {
+        Button("Settings…") {
+            openSettings()
+            SettingsWindow.bringToFront()
+        }
+        .keyboardShortcut(",")
     }
 }
 
@@ -130,6 +146,8 @@ private struct QuickControls: View {
 
 /// The Settings window of an accessory app opens behind other apps and is not raised when it
 /// is already open; activate Docklane and bring it to the front every time.
+/// It also stays on the desktop it was first opened on, so from a full-screen app it opened
+/// out of sight; it now moves to the space in view, a full-screen app's space included.
 @MainActor
 enum SettingsWindow {
     static func bringToFront() {
@@ -138,6 +156,16 @@ enum SettingsWindow {
             // The window is created asynchronously on first open.
             for _ in 0..<10 {
                 if let window = NSApp.windows.first(where: { $0.identifier?.rawValue.contains("Settings") == true && $0.isVisible }) {
+                    configure(window)
+                    // SwiftUI resets the behaviour when it reopens the window and puts it back on
+                    // the desktop it was on; joining every space for a moment brings it into view.
+                    if !window.isOnActiveSpace {
+                        window.collectionBehavior.remove(.moveToActiveSpace)
+                        window.collectionBehavior.insert(.canJoinAllSpaces)
+                        window.orderFront(nil)
+                        window.collectionBehavior.remove(.canJoinAllSpaces)
+                        window.collectionBehavior.insert(.moveToActiveSpace)
+                    }
                     window.makeKeyAndOrderFront(nil)
                     window.orderFrontRegardless()
                     return
@@ -145,6 +173,13 @@ enum SettingsWindow {
                 try? await Task.sleep(for: .milliseconds(50))
             }
         }
+    }
+
+    /// Lets the window open in the space in view, a full-screen app's space included.
+    static func configure(_ window: NSWindow) {
+        // SwiftUI marks it fullScreenNone, which AppKit lets win over fullScreenAuxiliary.
+        window.collectionBehavior.remove(.fullScreenNone)
+        window.collectionBehavior.insert([.moveToActiveSpace, .fullScreenAuxiliary])
     }
 }
 

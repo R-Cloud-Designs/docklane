@@ -15,7 +15,21 @@ struct SettingsView: View {
             AboutSettings().tabItem { Label("About", systemImage: "info.circle") }
         }
         .frame(width: 520)
+        .background(SettingsWindowAccess())
         .onAppear { NSApp.activate() }
+    }
+}
+
+/// Sets up the Settings window as soon as it exists, before macOS first places it on a space.
+private struct SettingsWindowAccess: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSView { WindowWatcher() }
+    func updateNSView(_ nsView: NSView, context: Context) {}
+
+    private final class WindowWatcher: NSView {
+        override func viewWillMove(toWindow newWindow: NSWindow?) {
+            super.viewWillMove(toWindow: newWindow)
+            if let newWindow { SettingsWindow.configure(newWindow) }
+        }
     }
 }
 
