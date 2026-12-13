@@ -22,6 +22,19 @@ All notable changes to Docklane are listed here. The format follows
 - Ending a drag of a pinned live preview no longer switches to its window
 - Swapping the Show/Hide and navigation shortcuts no longer turns both off
 - Choosing an app without windows that has just quit hands focus back to the app you were in
+- Two windows with the same title and position on different desktops are both listed
+- The desktop switcher goes to a desktop even when its most recent window is on every desktop
+- Placement shortcuts pressed in quick succession step through ½, ⅓, ⅔ instead of repeating
+- The desktop switcher scrolls when there are more desktops than fit on screen
+- The window and desktop switchers can't be open at the same time
+- Hung apps no longer slow every ⌘Tab: an app that didn't answer is left alone for 10 seconds
+- Reordering tiles on one display's panel keeps the order on the others
+- An auto-hidden panel reveals at the screen edge when the macOS Dock sits on the same edge
+- Turning auto-hide off and on again hides the panel right away
+- Turning the background on or off resizes the panel and keeps windows clear of it
+- With "current desktop only", a pinned app whose windows are elsewhere keeps its launcher
+- A saved layout restores scaled after a resolution change, even when the old frame still fits
+- Unpinning a live preview while it starts no longer leaves its capture running
 
 ## [0.2.1] — 2026-10-11
 

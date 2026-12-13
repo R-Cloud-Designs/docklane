@@ -41,8 +41,14 @@ public enum WindowLayoutMath {
     public static func resolve(_ saved: SavedWindow, displays: [DisplayInfo]) -> CGRect {
         guard !displays.isEmpty else { return saved.frame }
         if let id = saved.display, let display = displays.first(where: { $0.id == id }) {
+            if let relative = saved.relativeFrame {
+                // Same display, same area: the exact frame. A changed area (another
+                // resolution, the Dock moved) scales it, even if the old frame still fits.
+                let scaled = absolute(relative, in: display.visibleFrame)
+                if isClose(scaled, saved.frame), display.visibleFrame.contains(saved.frame) { return saved.frame }
+                return clamp(scaled, into: display.visibleFrame)
+            }
             if display.visibleFrame.contains(saved.frame) { return saved.frame }
-            if let relative = saved.relativeFrame { return clamp(absolute(relative, in: display.visibleFrame), into: display.visibleFrame) }
             return clamp(saved.frame, into: display.visibleFrame)
         }
         let overlapping = displays.first { area($0.visibleFrame.intersection(saved.frame)) > area(saved.frame) * 0.5 }
@@ -67,6 +73,10 @@ public enum WindowLayoutMath {
     }
 
     private static func area(_ rect: CGRect) -> CGFloat { rect.isNull ? 0 : rect.width * rect.height }
+
+    private static func isClose(_ a: CGRect, _ b: CGRect) -> Bool {
+        abs(a.minX - b.minX) <= 1 && abs(a.minY - b.minY) <= 1 && abs(a.width - b.width) <= 1 && abs(a.height - b.height) <= 1
+    }
 }
 
 /// Recent layouts with the time they were seen, so a display change can use the layout from

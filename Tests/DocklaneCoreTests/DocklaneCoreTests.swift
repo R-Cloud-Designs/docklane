@@ -357,6 +357,13 @@ final class LayoutMemoryTests: XCTestCase {
         XCTAssertEqual(memory.manualOrder, [1, 3])
     }
 
+    func testReorderingOnePanelKeepsAnotherPanelsOrder() {
+        var memory = LayoutMemory()
+        memory.move(2, before: 1, currentOrder: [1, 2])      // display A shows 1 and 2
+        memory.move(4, before: 3, currentOrder: [3, 4])      // display B shows 3 and 4
+        XCTAssertEqual(memory.manualOrder, [4, 3, 2, 1])
+    }
+
     func testRoundTripAndFutureVersionIgnored() throws {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: "DocklaneTests-\(UUID().uuidString)"))
         var memory = LayoutMemory()
@@ -822,6 +829,15 @@ final class WindowLayoutTests: XCTestCase {
     func testSameDisplaysKeepTheExactFrame() {
         let frame = CGRect(x: 1600, y: 100, width: 1200, height: 800)
         XCTAssertEqual(WindowLayoutMath.resolve(saved(frame, on: monitor), displays: [laptop, monitor]), frame)
+    }
+
+    func testAHigherResolutionScalesTheWindowEvenIfItStillFits() {
+        // Left half of the monitor, saved at 2560 wide; now the monitor runs at 3840.
+        let frame = CGRect(x: 1440, y: 0, width: 1280, height: 1415)
+        let sharper = DisplayInfo(id: "M", frame: CGRect(x: 1440, y: 0, width: 3840, height: 2160),
+                                  visibleFrame: CGRect(x: 1440, y: 0, width: 3840, height: 2135))
+        XCTAssertEqual(WindowLayoutMath.resolve(saved(frame, on: monitor), displays: [laptop, sharper]),
+                       CGRect(x: 1440, y: 0, width: 1920, height: 2135))
     }
 
     func testMissingMonitorMovesItsWindowOntoTheLaptopProportionally() {

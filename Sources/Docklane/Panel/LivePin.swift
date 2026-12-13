@@ -1,7 +1,10 @@
 import AppKit
 import CoreMedia
 import DocklaneCore
+import os
 @preconcurrency import ScreenCaptureKit
+
+private let pinLog = Logger(subsystem: "io.github.mertdurukan.docklane", category: "livepin")
 
 /// Live previews pinned on top of everything: a small always-on-top copy of a window (a video,
 /// a build log, a meeting) that follows it live. Drag to move, drag an edge to resize, click to
@@ -51,6 +54,8 @@ final class LivePinPanel: NSPanel {
     private var fallback: Timer?
     private var dragStart: NSPoint?
     private var press: PressGesture?
+    /// Unpinned: a capture still starting must not run (or start the fallback) afterwards.
+    private var isClosed = false
 
     private static let width: CGFloat = 320
     private static let margin: CGFloat = 16
@@ -148,6 +153,7 @@ final class LivePinPanel: NSPanel {
     @objc private func unpin() { close() }
 
     override func close() {
+        isClosed = true
         stopStreaming()
         super.close()
         onClose()
@@ -158,6 +164,7 @@ final class LivePinPanel: NSPanel {
     func startStreaming() {
         Task { @MainActor in
             let content = try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
+            guard !isClosed else { return }
             guard let scWindow = content?.windows.first(where: { $0.windowID == window.id }) else {
                 return startFallback()
             }
@@ -177,9 +184,14 @@ final class LivePinPanel: NSPanel {
             do {
                 try stream.addStreamOutput(receiver, type: .screen, sampleHandlerQueue: .global(qos: .userInitiated))
                 try await stream.startCapture()
+                guard !isClosed else {
+                    try? await stream.stopCapture()
+                    return
+                }
                 self.stream = stream
                 self.receiver = receiver
             } catch {
+                pinLog.error("stream for window \(self.window.id, privacy: .public) failed, using stills: \(error.localizedDescription, privacy: .public)")
                 startFallback()
             }
         }
@@ -188,6 +200,7 @@ final class LivePinPanel: NSPanel {
     /// Windows on another desktop or in full screen elsewhere can't be streamed: refresh them
     /// with a still image once a second.
     private func startFallback() {
+        guard !isClosed else { return }
         fallback?.invalidate()
         let capturer = WindowCapturer(maxPixelSize: CGSize(width: 960, height: 960))
         let id = window.id

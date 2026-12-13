@@ -31,6 +31,8 @@ final class PanelController {
     /// Top edge only: when the pointer entered a reveal zone; it reveals after `topRevealDwell`
     /// so passing through on the way to the menu bar doesn't.
     @ObservationIgnored private var zoneEnteredAt: [CGDirectDisplayID: Date] = [:]
+    /// Auto-hide as the pointer monitors were last set up for.
+    @ObservationIgnored private var autoHideConfigured: Bool?
     @ObservationIgnored private var dwellTimer: Timer?
     static let topRevealDwell: TimeInterval = 0.15
     /// While appearance settings change the panel stays visible briefly, even when hidden.
@@ -266,6 +268,8 @@ final class PanelController {
             _ = settings.hotKey
             _ = settings.navigationHotKey
             _ = settings.keepWindowsClear
+            // The background changes the panel's thickness, so its frame and window clearance.
+            _ = settings.showBackground
         } onChange: { [weak self] in
             Task { @MainActor in
                 guard let self else { return }
@@ -361,6 +365,16 @@ final class PanelController {
         mouseMonitors.forEach(NSEvent.removeMonitor)
         mouseMonitors.removeAll()
         hideTimer?.invalidate()
+        // Turning auto-hide off and on again starts hidden: a reveal from before would
+        // otherwise keep the panel up until the pointer next moves.
+        if autoHideConfigured != settings.autoHide {
+            autoHideConfigured = settings.autoHide
+            revealed.removeAll()
+            hideDeadlines.removeAll()
+            revealedAt.removeAll()
+            zoneEnteredAt.removeAll()
+            applyVisibility()
+        }
         guard settings.autoHide else { return }
 
         let events: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDragged]
@@ -380,8 +394,15 @@ final class PanelController {
     private func updateAutoHide() {
         let pointer = NSEvent.mouseLocation
         // Most pointer movement is nowhere near a panel: nothing to do then.
+        // The reveal strip is at the screen edge, which can be far from the panel when the
+        // macOS Dock sits on the same edge: count it as near too.
         if revealed.isEmpty && hideDeadlines.isEmpty && zoneEnteredAt.isEmpty
-            && !panels.values.contains(where: { $0.panel.frame.insetBy(dx: -48, dy: -48).contains(pointer) }) {
+            && !panels.values.contains(where: { entry in
+                entry.panel.frame.insetBy(dx: -48, dy: -48).contains(pointer)
+                    || PanelLayout.revealZones(edge: settings.edge, screenFrame: entry.screen.frame,
+                                               visibleFrame: panelArea(on: entry.screen),
+                                               panel: entry.panel.frame).contains { $0.contains(pointer) }
+            }) {
             return
         }
         let now = Date()

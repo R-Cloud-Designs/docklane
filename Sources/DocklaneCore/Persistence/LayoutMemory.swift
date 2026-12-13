@@ -46,7 +46,9 @@ public struct LayoutMemory: Codable, Equatable, Sendable {
         } else {
             order.append(window)
         }
-        manualOrder = Array(order.suffix(Self.maxEntries))
+        // Another display's panel shows other windows: keep their order too.
+        let shown = Set(order)
+        manualOrder = Array((order + manualOrder.filter { !shown.contains($0) }).suffix(Self.maxEntries))
     }
 
     public mutating func resetOrder() {

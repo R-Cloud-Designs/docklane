@@ -135,7 +135,10 @@ struct DockView: View {
     /// Pinned apps without any window get a launcher tile (main display only, unless set).
     private var pinnedLaunchers: [PinnedApp] {
         guard isMainScreen || settings.pinnedOnAllDisplays else { return [] }
-        let withWindows = Set(engine.windows.map(\.bundleID))
+        // Only windows the panels can show count: with "current desktop only", an app whose
+        // windows are all elsewhere still gets its launcher instead of vanishing.
+        let shown = settings.panelCurrentDesktopOnly ? engine.windows.filter { $0.space == .current } : engine.windows
+        let withWindows = Set(shown.map(\.bundleID))
         return settings.pinnedApps.filter { !withWindows.contains($0) }.compactMap(PinnedApp.init)
     }
 
