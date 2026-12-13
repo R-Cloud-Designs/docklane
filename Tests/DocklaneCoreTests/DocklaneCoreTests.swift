@@ -1380,16 +1380,24 @@ final class FocusFollowUpTests: XCTestCase {
     // Measured live: ChatGPT became active with its full-screen window focused, while the
     // screen stayed on the space the switch started from; the check took that as done.
     func testAFocusedWindowOnASpaceNotShownOpensTheApp() {
-        XCTAssertEqual(FocusFollowUp.decide(hasFocus: true, placement: .fullScreen), .openApp)
-        XCTAssertEqual(FocusFollowUp.decide(hasFocus: true, placement: .desktop(2)), .openApp)
+        XCTAssertEqual(FocusFollowUp.decide(appIsFront: true, hasFocus: true, placement: .fullScreen), .openApp)
+        XCTAssertEqual(FocusFollowUp.decide(appIsFront: true, hasFocus: true, placement: .desktop(2)), .openApp)
+    }
+
+    // Measured live: ⌥Tab to Spotify's desktop made Spotify frontmost, but Spotify reported no
+    // focused window while its desktop was not shown; asking again never left the space.
+    func testAnAppInFrontWithoutAFocusedWindowOnASpaceNotShownOpensTheApp() {
+        XCTAssertEqual(FocusFollowUp.decide(appIsFront: true, hasFocus: false, placement: .desktop(1)), .openApp)
+        XCTAssertEqual(FocusFollowUp.decide(appIsFront: true, hasFocus: false, placement: .fullScreen), .openApp)
     }
 
     func testAFocusedWindowInViewIsDone() {
-        XCTAssertEqual(FocusFollowUp.decide(hasFocus: true, placement: .current), .done)
-        XCTAssertEqual(FocusFollowUp.decide(hasFocus: true, placement: nil), .done)
+        XCTAssertEqual(FocusFollowUp.decide(appIsFront: true, hasFocus: true, placement: .current), .done)
+        XCTAssertEqual(FocusFollowUp.decide(appIsFront: true, hasFocus: true, placement: nil), .done)
     }
 
     func testAWindowWithoutFocusIsAskedAgain() {
-        XCTAssertEqual(FocusFollowUp.decide(hasFocus: false, placement: .current), .refocus)
+        XCTAssertEqual(FocusFollowUp.decide(appIsFront: true, hasFocus: false, placement: .current), .refocus)
+        XCTAssertEqual(FocusFollowUp.decide(appIsFront: false, hasFocus: false, placement: .desktop(1)), .refocus)
     }
 }

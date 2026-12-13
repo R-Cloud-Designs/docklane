@@ -1,5 +1,8 @@
 import AppKit
 import ApplicationServices
+import os
+
+private let focusLog = Logger(subsystem: "io.github.mertdurukan.docklane", category: "focus")
 
 /// Brings one exact window to the front, switching desktop or full-screen space if needed.
 ///
@@ -44,7 +47,10 @@ public enum WindowFocuser {
             // A newer request (the next ⌘Tab, another click) owns focus now.
             guard requests.isCurrent(request), !app.isTerminated else { return }
             let placement = SpaceDirectory.snapshot(for: [window.id])?.placements[window.id]
-            switch FocusFollowUp.decide(hasFocus: hasFocus(window), placement: placement) {
+            let appIsFront = NSWorkspace.shared.frontmostApplication?.processIdentifier == window.pid
+            let decision = FocusFollowUp.decide(appIsFront: appIsFront, hasFocus: hasFocus(window), placement: placement)
+            focusLog.notice("follow-up window=\(window.id, privacy: .public) pid=\(window.pid, privacy: .public) front=\(NSWorkspace.shared.frontmostApplication?.processIdentifier ?? -1, privacy: .public) focused=\(AccessibilityInspector.focusedWindowNumber().map(String.init) ?? "nil", privacy: .public) placement=\(String(describing: placement), privacy: .public) element=\(element != nil, privacy: .public) decision=\(String(describing: decision), privacy: .public)")
+            switch decision {
             case .done:
                 break
             case .refocus:

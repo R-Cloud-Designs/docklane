@@ -13,6 +13,10 @@ All notable changes to Docklane are listed here. The format follows
 
 ### Fixed
 
+- ⌥Tab to a desktop holding an app such as Spotify brought the app to the front but stayed on
+  the desktop you were in: the app reports no focused window while its desktop is hidden, and
+  the check took that as "not focused yet". The app being in front now counts, and Docklane
+  opens it as the Dock does to go there
 - Switching to a full-screen window of some apps (ChatGPT) made the app active but left the
   screen on the space you were in; Docklane now checks the window is in view and opens the app
   as the Dock does to go there
