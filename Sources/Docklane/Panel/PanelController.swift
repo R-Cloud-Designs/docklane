@@ -217,8 +217,7 @@ final class PanelController {
 
     private func frame(for screen: NSScreen) -> NSRect {
         let length = screen.displayID.flatMap { contentLengths[$0] }
-        // Windows are kept clear of the whole edge: the background fills it.
-        let fillsEdge = settings.showBackground && settings.keepWindowsClear && !settings.autoHide && length != 0
+        let fillsEdge = settings.showBackground && settings.backgroundFillsEdge && !settings.autoHide && length != 0
         return PanelLayout.frames(
             edge: settings.edge,
             thickness: settings.metrics.thickness(for: settings.edge, background: settings.showBackground),
@@ -274,6 +273,7 @@ final class PanelController {
             _ = settings.keepWindowsClear
             // The background changes the panel's thickness, so its frame and window clearance.
             _ = settings.showBackground
+            _ = settings.backgroundFillsEdge
         } onChange: { [weak self] in
             Task { @MainActor in
                 guard let self else { return }

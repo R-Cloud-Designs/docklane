@@ -3184,6 +3184,70 @@
         }
       }
     },
+    "Fill the whole screen edge with the background": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ملء حافة الشاشة بالكامل بالخلفية"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ব্যাকগ্রাউন্ড দিয়ে স্ক্রিনের পুরো কিনারা ভরান"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Llenar todo el borde de la pantalla con el fondo"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remplir tout le bord de l’écran avec le fond"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "स्क्रीन का पूरा किनारा बैकग्राउंड से भरें"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Isi seluruh tepi layar dengan latar belakang"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preencher toda a borda da tela com o fundo"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Заполнять фоном весь край экрана"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arka planla tüm ekran kenarını doldur"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "让背景填满整个屏幕边缘"
+          }
+        }
+      }
+    },
     "Finds your windows, brings the one you choose to the front and arranges them. The ⌘Tab window switcher also needs it.": {
       "localizations": {
         "ar": {

@@ -65,6 +65,11 @@ private struct AppearanceSettings: View {
                     Text("Show panel background")
                     Text("Puts a frosted backdrop behind the previews.")
                 }
+                if settings.showBackground {
+                    Toggle("Fill the whole screen edge with the background", isOn: $settings.backgroundFillsEdge)
+                        .disabled(settings.autoHide)
+                        .help("Only while the panel is always visible.")
+                }
                 Toggle("Always show window titles", isOn: $settings.alwaysShowTitles)
                 Toggle(isOn: $settings.labelOtherDesktops) {
                     Text("Show which desktop a window is on")

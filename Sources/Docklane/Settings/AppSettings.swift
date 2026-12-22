@@ -15,6 +15,8 @@ final class AppSettings {
     /// Seconds the panel stays after the pointer leaves it.
     var autoHideDelay: Double { didSet { store(autoHideDelay, "autoHideDelay") } }
     var showBackground: Bool { didSet { store(showBackground, "showBackground") } }
+    /// The background spans the whole edge instead of ending at the tiles (only while auto-hide is off).
+    var backgroundFillsEdge: Bool { didSet { store(backgroundFillsEdge, "backgroundFillsEdge") } }
     var alwaysShowTitles: Bool { didSet { store(alwaysShowTitles, "alwaysShowTitles") } }
     var labelOtherDesktops: Bool { didSet { store(labelOtherDesktops, "labelOtherDesktops") } }
     var minimizeOnFrontClick: Bool { didSet { store(minimizeOnFrontClick, "minimizeOnFrontClick") } }
@@ -79,6 +81,7 @@ final class AppSettings {
             "autoHide": false,
             "autoHideDelay": 0.4,
             "showBackground": false,
+            "backgroundFillsEdge": false,
             "alwaysShowTitles": false,
             "labelOtherDesktops": true,
             "minimizeOnFrontClick": false,
@@ -102,6 +105,7 @@ final class AppSettings {
         autoHide = defaults.bool(forKey: "autoHide")
         autoHideDelay = defaults.double(forKey: "autoHideDelay")
         showBackground = defaults.bool(forKey: "showBackground")
+        backgroundFillsEdge = defaults.bool(forKey: "backgroundFillsEdge")
         alwaysShowTitles = defaults.bool(forKey: "alwaysShowTitles")
         labelOtherDesktops = defaults.bool(forKey: "labelOtherDesktops")
         minimizeOnFrontClick = defaults.bool(forKey: "minimizeOnFrontClick")
