@@ -35,21 +35,23 @@ struct DockView: View {
                         measured(tiles(arrangement, launchers, metrics: metrics, edge: edge, usable: usable), edge: edge)
                     }
                 }
-                .background {
-                    if settings.showBackground {
-                        RoundedRectangle(cornerRadius: 18, style: .continuous)
-                            .fill(.clear)
-                            .background(VisualEffectView(material: .hudWindow))
-                            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous)
-                                .strokeBorder(.white.opacity(0.16), lineWidth: 0.5))
-                    }
-                }
             }
         }
         .padding(edge.insets(PanelMetrics.edgeInset,
                              edgeSide: metrics.edgeSideInset(for: edge)))
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: edge.isVertical ? .top : .center)
+        // Fills the panel window, so the margins around the tiles are inside the card.
+        .background {
+            if settings.showBackground && !isEmpty {
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .fill(.clear)
+                    .background(VisualEffectView(material: .hudWindow))
+                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        .strokeBorder(.white.opacity(0.16), lineWidth: 0.5))
+                    .padding(edge.insets(0, edgeSide: PanelMetrics.edgeGap))
+            }
+        }
     }
 
     // MARK: - Content
