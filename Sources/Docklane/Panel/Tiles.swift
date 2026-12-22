@@ -41,13 +41,14 @@ struct WindowTile: View {
                     shape.strokeBorder(.white, lineWidth: 3)
                         .shadow(color: .white.opacity(0.8), radius: 8)
                 } else if isFocused {
-                    shape.strokeBorder(Color.accentColor, lineWidth: 2)
-                        .shadow(color: Color.accentColor.opacity(0.8), radius: 6)
+                    shape.strokeBorder(Color.accentColor, lineWidth: 4)
+                        .shadow(color: Color.accentColor.opacity(0.8), radius: 8)
                 }
             }
             .overlay(alignment: .bottom) {
                 if isHovered || settings.alwaysShowTitles {
-                    TitlePill(text: title, highlighted: customLabel != nil, fontSize: metrics.fontSize)
+                    TitlePill(text: title, highlighted: customLabel != nil, isActive: isFocused,
+                              fontSize: metrics.fontSize)
                         .padding(.leading, metrics.iconSize * 0.55)
                         .padding([.horizontal, .bottom], 8)
                 }
@@ -307,17 +308,19 @@ struct BadgeView: View {
 struct TitlePill: View {
     let text: String
     var highlighted = false
+    /// The focused window's title: filled with the selection colour.
+    var isActive = false
     let fontSize: CGFloat
 
     var body: some View {
         Text(verbatim: text)
             .font(.system(size: fontSize, weight: .semibold))
-            .foregroundStyle(highlighted ? .yellow : .white)
+            .foregroundStyle(highlighted && !isActive ? .yellow : .white)
             .lineLimit(1)
             .truncationMode(.tail)
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
-            .background(Capsule().fill(.black.opacity(0.55)))
+            .background(Capsule().fill(isActive ? Color(nsColor: .selectedContentBackgroundColor) : .black.opacity(0.55)))
             .environment(\.colorScheme, .dark)
     }
 }
