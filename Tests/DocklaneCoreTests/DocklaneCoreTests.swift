@@ -335,6 +335,39 @@ final class CaptureGeometryTests: XCTestCase {
         XCTAssertEqual(ImageFingerprint.of(try solid(0.2)), ImageFingerprint.of(try solid(0.2)))
         XCTAssertNotEqual(ImageFingerprint.of(try solid(0.2)), ImageFingerprint.of(try solid(0.8)))
     }
+
+    func testFingerprintSeesAShortNewLineOfText() throws {
+        // A thumbnail-sized dark window; the mark is about one short chat message.
+        func window(mark: CGRect?) throws -> CGImage {
+            let context = try XCTUnwrap(CGContext(data: nil, width: 480, height: 300, bitsPerComponent: 8, bytesPerRow: 0,
+                                                  space: CGColorSpaceCreateDeviceRGB(),
+                                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            context.setFillColor(gray: 0.15, alpha: 1)
+            context.fill(CGRect(x: 0, y: 0, width: 480, height: 300))
+            context.setFillColor(gray: 0.45, alpha: 1)
+            if let mark { context.fill(mark) }
+            return try XCTUnwrap(context.makeImage())
+        }
+        let empty = ImageFingerprint.of(try window(mark: nil))
+        for x in stride(from: 10, through: 430, by: 35) {
+            for y in stride(from: 10, through: 280, by: 27) {
+                XCTAssertNotEqual(empty, ImageFingerprint.of(try window(mark: CGRect(x: x, y: y, width: 30, height: 4))),
+                                  "missed at \(x), \(y)")
+            }
+        }
+    }
+
+    func testCaptureCadenceFollowsChangesAndSlowsDownWhenStill() {
+        XCTAssertEqual(CaptureCadence.next(after: nil, changed: false), CaptureCadence.fastest)
+        var interval = CaptureCadence.next(after: 4, changed: true)
+        XCTAssertEqual(interval, CaptureCadence.fastest)
+        var seen: [TimeInterval] = []
+        for _ in 0..<5 {
+            interval = CaptureCadence.next(after: interval, changed: false)
+            seen.append(interval)
+        }
+        XCTAssertEqual(seen, [2, 4, 4, 4, 4])
+    }
 }
 
 final class LayoutMemoryTests: XCTestCase {

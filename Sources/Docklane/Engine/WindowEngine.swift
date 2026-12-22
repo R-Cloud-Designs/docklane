@@ -47,6 +47,8 @@ final class WindowEngine {
     @ObservationIgnored private var fingerprints: [WindowNumber: UInt64] = [:]
     /// When each thumbnail was last taken.
     @ObservationIgnored private var captureDates: [WindowNumber: Date] = [:]
+    /// How long each thumbnail stays good (see `CaptureCadence`).
+    @ObservationIgnored private var captureIntervals: [WindowNumber: TimeInterval] = [:]
     /// Captures under way: a window already being captured is not asked for again.
     @ObservationIgnored private var capturing: Set<WindowNumber> = []
     /// Windows whose capture failed recently: not retried for `failureBackoff` (a failed
@@ -71,10 +73,10 @@ final class WindowEngine {
     private static let memoryKey = "layoutMemory"
     private static let scanInterval: TimeInterval = 2
     private static let badgeInterval: TimeInterval = 5
-    /// While something shows thumbnails, those older than this are taken again; nothing is
-    /// captured while nobody looks.
+    /// While something shows thumbnails, those older than this are taken again when live
+    /// previews are off, in Low Power Mode and for minimized windows; the others follow
+    /// `CaptureCadence`. Nothing is captured while nobody looks.
     static let thumbnailMaxAge: TimeInterval = 30
-    private static let thumbnailInterval: TimeInterval = 30
 
     private init() {
         memory = LayoutMemory.load(from: .standard, key: Self.memoryKey)
@@ -104,7 +106,7 @@ final class WindowEngine {
                 guard engine.isAnyoneLooking() else { return }
                 engine.refreshIndicators()
             },
-            repeating(Self.thumbnailInterval) { engine in
+            repeating(CaptureCadence.fastest) { engine in
                 guard engine.isAnyoneLooking() else { return }
                 engine.refreshStaleThumbnails()
             },
@@ -163,6 +165,7 @@ final class WindowEngine {
             thumbnails[window.id] = nil
             fingerprints[window.id] = nil
             captureDates[window.id] = nil
+            captureIntervals[window.id] = nil
             captureFailures[window.id] = nil
         }
         if !vanished.isEmpty { scheduleMemoryRelief() }
@@ -283,12 +286,15 @@ final class WindowEngine {
         refreshThumbnails(windows)
     }
 
-    /// Takes again only the thumbnails that are missing or older than `thumbnailMaxAge`.
+    /// Takes again only the thumbnails that are missing or due.
     func refreshStaleThumbnails(among targets: [DockWindow]? = nil) {
         let now = Date()
+        let live = AppSettings.shared.livePreviews && !ProcessInfo.processInfo.isLowPowerModeEnabled
         let stale = (targets ?? windows).filter { window in
             guard let taken = captureDates[window.id] else { return true }
-            return now.timeIntervalSince(taken) > Self.thumbnailMaxAge
+            let maxAge = live && !window.isMinimized ? captureIntervals[window.id] ?? 0 : Self.thumbnailMaxAge
+            // Half a tick early: due just after this tick would otherwise wait for the next.
+            return now.timeIntervalSince(taken) >= maxAge - CaptureCadence.fastest / 2
         }
         refreshThumbnails(stale)
     }
@@ -336,8 +342,10 @@ final class WindowEngine {
         let live = Set(windows.map(\.id))
         let now = Date()
         for id in images.keys where live.contains(id) { captureDates[id] = now }
-        for (id, image) in images where live.contains(id)
-            && (fingerprints[id] != image.fingerprint || thumbnails[id]?.size != image.size) {
+        for (id, image) in images where live.contains(id) {
+            let changed = fingerprints[id] != image.fingerprint || thumbnails[id]?.size != image.size
+            captureIntervals[id] = CaptureCadence.next(after: captureIntervals[id], changed: changed)
+            guard changed else { continue }
             fingerprints[id] = image.fingerprint
             thumbnails[id] = NSImage(cgImage: image.cgImage, size: image.size)
         }

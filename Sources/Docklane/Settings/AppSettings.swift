@@ -39,6 +39,8 @@ final class AppSettings {
     /// Large live preview next to the panel after hovering a tile.
     var peekEnabled: Bool { didSet { store(peekEnabled, "peekEnabled") } }
     var peekDelay: Double { didSet { store(peekDelay, "peekDelay") } }
+    /// Previews follow their windows closely instead of every 30 seconds.
+    var livePreviews: Bool { didSet { store(livePreviews, "livePreviews") } }
     var showAudioIndicator: Bool { didSet { store(showAudioIndicator, "showAudioIndicator") } }
     var panelCurrentDesktopOnly: Bool { didSet { store(panelCurrentDesktopOnly, "panelCurrentDesktopOnly") } }
     var switcherCurrentDesktopOnly: Bool { didSet { store(switcherCurrentDesktopOnly, "switcherCurrentDesktopOnly") } }
@@ -94,6 +96,7 @@ final class AppSettings {
             "keyboardPlacement": true,
             "peekEnabled": true,
             "peekDelay": 0.6,
+            "livePreviews": true,
             "showAudioIndicator": true,
             "panelCurrentDesktopOnly": false,
             "switcherCurrentDesktopOnly": false,
@@ -121,6 +124,7 @@ final class AppSettings {
         privateApps = defaults.stringArray(forKey: "privateApps") ?? []
         peekEnabled = defaults.bool(forKey: "peekEnabled")
         peekDelay = defaults.double(forKey: "peekDelay")
+        livePreviews = defaults.bool(forKey: "livePreviews")
         showAudioIndicator = defaults.bool(forKey: "showAudioIndicator")
         panelCurrentDesktopOnly = defaults.bool(forKey: "panelCurrentDesktopOnly")
         switcherCurrentDesktopOnly = defaults.bool(forKey: "switcherCurrentDesktopOnly")

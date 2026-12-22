@@ -130,11 +130,11 @@ public actor WindowCapturer {
     }
 }
 
-/// 64-bit fingerprint of an 8x8 grayscale thumbnail of an image (FNV-1a over the pixels).
+/// 64-bit fingerprint of a 16x16 grayscale thumbnail of an image (FNV-1a over the pixels).
 /// Equal fingerprints mean "looks the same", so the UI can skip a redraw.
 public enum ImageFingerprint {
     public static func of(_ image: CGImage) -> UInt64 {
-        let side = 8
+        let side = 16
         var pixels = [UInt8](repeating: 0, count: side * side)
         let drawn: Bool = pixels.withUnsafeMutableBytes { raw in
             guard let context = CGContext(
@@ -143,7 +143,7 @@ public enum ImageFingerprint {
                 space: CGColorSpaceCreateDeviceGray(),
                 bitmapInfo: CGImageAlphaInfo.none.rawValue
             ) else { return false }
-            context.interpolationQuality = .low
+            context.interpolationQuality = .medium
             context.draw(image, in: CGRect(x: 0, y: 0, width: side, height: side))
             return true
         }

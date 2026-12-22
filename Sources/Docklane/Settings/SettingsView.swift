@@ -70,6 +70,7 @@ private struct AppearanceSettings: View {
                         .disabled(settings.autoHide)
                         .help("Only while the panel is always visible.")
                 }
+                Toggle("Update previews live", isOn: $settings.livePreviews)
                 Toggle("Always show window titles", isOn: $settings.alwaysShowTitles)
                 Toggle(isOn: $settings.labelOtherDesktops) {
                     Text("Show which desktop a window is on")

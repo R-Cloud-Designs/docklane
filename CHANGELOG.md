@@ -10,6 +10,9 @@ All notable changes to Docklane are listed here. The format follows
 
 - Settings → Appearance: the panel background can fill the whole screen edge instead of ending at
   the tiles; on the left and right the tiles then start at the top
+- Live previews: a thumbnail follows its window about every second while the content changes and
+  slows down to every 4 seconds while it stands still (was: every 30 seconds). Off in Low Power
+  Mode, and can be turned off in Settings → Appearance
 
 ### Changed
 
