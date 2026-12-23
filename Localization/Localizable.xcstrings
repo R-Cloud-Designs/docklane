@@ -560,6 +560,20 @@
         }
       }
     },
+    "About %@ left": {
+      "localizations": {
+        "ar": { "stringUnit": { "state": "translated", "value": "يتبقى نحو %@" } },
+        "bn": { "stringUnit": { "state": "translated", "value": "প্রায় %@ বাকি" } },
+        "es": { "stringUnit": { "state": "translated", "value": "Quedan unos %@" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Encore %@ environ" } },
+        "hi": { "stringUnit": { "state": "translated", "value": "लगभग %@ बाकी" } },
+        "id": { "stringUnit": { "state": "translated", "value": "Sekitar %@ lagi" } },
+        "pt": { "stringUnit": { "state": "translated", "value": "Faltam cerca de %@" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "Осталось около %@" } },
+        "tr": { "stringUnit": { "state": "translated", "value": "Yaklaşık %@ kaldı" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "大约还剩 %@" } }
+      }
+    },
     "Accessibility": {
       "localizations": {
         "ar": {
@@ -2990,6 +3004,20 @@
             "value": "Docklane – 有一项权限已关闭"
           }
         }
+      }
+    },
+    "Done": {
+      "localizations": {
+        "ar": { "stringUnit": { "state": "translated", "value": "تم" } },
+        "bn": { "stringUnit": { "state": "translated", "value": "সম্পন্ন" } },
+        "es": { "stringUnit": { "state": "translated", "value": "Terminado" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Terminé" } },
+        "hi": { "stringUnit": { "state": "translated", "value": "पूरा हुआ" } },
+        "id": { "stringUnit": { "state": "translated", "value": "Selesai" } },
+        "pt": { "stringUnit": { "state": "translated", "value": "Concluído" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "Готово" } },
+        "tr": { "stringUnit": { "state": "translated", "value": "Bitti" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "已完成" } }
       }
     },
     "Download": {

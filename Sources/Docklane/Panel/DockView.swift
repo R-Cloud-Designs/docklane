@@ -164,6 +164,7 @@ struct DockView: View {
             isPlayingAudio: badge && engine.isPlayingAudio(window),
             isBusy: engine.busyWindows.contains(window.id),
             follow: engine.follows[window.id],
+            mark: GnomonLink.shared.mark(for: [window], badgeCarriers: carriers),
             metrics: metrics,
             edge: edge,
             usableFrame: usable
@@ -185,6 +186,7 @@ struct DockView: View {
             isPlayingAudio: !isOpen && engine.isPlayingAudio(window),
             isBusy: !isOpen && stack.windows.contains { engine.busyWindows.contains($0.id) },
             follow: follows.first { $0.quietSince != nil } ?? follows.first,
+            mark: isOpen ? nil : GnomonLink.shared.mark(for: stack.windows, badgeCarriers: carriers),
             metrics: metrics,
             edge: edge,
             usableFrame: usable,

@@ -31,7 +31,14 @@ final class WindowEngine {
     /// Windows the user follows.
     private(set) var follows: [WindowNumber: Follow] = [:]
     @ObservationIgnored private var following = Following() {
-        didSet { if following.windows != follows { follows = following.windows } }
+        didSet {
+            guard following.windows != follows else { return }
+            let previous = follows
+            follows = following.windows
+            for window in windows where (previous[window.id] == nil) != (follows[window.id] == nil) {
+                GnomonLink.shared.followChanged(window, isOn: previous[window.id] == nil)
+            }
+        }
     }
     @ObservationIgnored private var hasReadBadges = false
     /// Calls wait while the user is in an audio or video call.
@@ -244,10 +251,14 @@ final class WindowEngine {
     /// `carriesBadge`: whether this tile shows its app's badge.
     func isCalling(_ window: DockWindow, carriesBadge: Bool) -> Bool {
         guard !isInCall else { return false }
+        let mark = GnomonLink.shared.mark(for: [window], badgeCarriers: carriesBadge ? [window.id] : [])
+        // Still, but known to be at work: a silent step.
+        let isAtWork = mark?.state == .working && mark?.id == window.id
+        let hasNews = mark?.state == .needs || mark?.state == .done
         // The user asked for this one, whatever the setting says about the others.
-        if follows[window.id]?.quietSince != nil { return true }
+        if let follow = follows[window.id], hasNews || (follow.quietSince != nil && !isAtWork) { return true }
         guard AppSettings.shared.callForAttention else { return false }
-        return calls.windows.contains(window.id) || (carriesBadge && calls.apps.contains(window.bundleID))
+        return hasNews || (calls.windows.contains(window.id) && !isAtWork) || (carriesBadge && calls.apps.contains(window.bundleID))
     }
 
     /// Windows a panel on `screenFrame` shows. With several displays each panel shows the
@@ -288,6 +299,7 @@ final class WindowEngine {
         attention.opened(focused, app: NSWorkspace.shared.frontmostApplication?.bundleIdentifier)
         if let focused {
             following.opened(focused)
+            GnomonLink.shared.opened(focused)
             recentWindows.focused(focused)
         }
         // "Last seen" image of the window the user left, fresh image of the new one — only

@@ -103,10 +103,12 @@ struct RunningLight: View {
 }
 
 /// Edge of a followed tile. It draws itself around the tile once; then a light travels along it
-/// while the window changes, and stands still while the window does. The window server runs it.
+/// while the window changes, and stands still while the window does. With a known `progress` the
+/// edge fills clockwise from the top, and the light stays inside that part. The window server runs it.
 struct FollowLight: NSViewRepresentable {
     let color: NSColor
     let isMoving: Bool
+    var progress: Double?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func makeNSView(context: Context) -> RimView { RimView() }
@@ -114,10 +116,11 @@ struct FollowLight: NSViewRepresentable {
         view.color = color
         view.isAnimated = !reduceMotion
         view.isMoving = isMoving
+        view.progress = progress
     }
 
     final class RimView: NSView {
-        private let line = CAShapeLayer(), glow = CALayer(), light = CAGradientLayer(), lightMask = CAShapeLayer()
+        private let line = CAShapeLayer(), fill = CAShapeLayer(), glow = CALayer(), light = CAGradientLayer(), lightMask = CAShapeLayer()
         /// Wider and fainter strokes under the bright one: a glow without a blur in every frame.
         private let halos = [(width: 6.0, alpha: 0.28), (10, 0.14), (15, 0.07)].map { halo in
             let shape = CAShapeLayer()
@@ -128,12 +131,16 @@ struct FollowLight: NSViewRepresentable {
         var color = NSColor.controlAccentColor { didSet { if color != oldValue { needsDisplay = true } } }
         var isAnimated = true { didSet { if isAnimated != oldValue { animate() } } }
         var isMoving = false { didSet { if isMoving != oldValue { pace() } } }
+        var progress: Double? { didSet { if progress != oldValue { showProgress() } } }
 
         override init(frame: NSRect) {
             super.init(frame: frame)
             wantsLayer = true
-            for shape in [line, lightMask] + halos { shape.fillColor = nil }
+            for shape in [line, fill, lightMask] + halos { shape.fillColor = nil }
             line.lineWidth = 2.5
+            fill.lineWidth = 3
+            fill.lineCap = .round
+            fill.strokeEnd = 0
             lightMask.lineWidth = 3
             lightMask.strokeColor = .black
             halos.forEach(lightMask.addSublayer)
@@ -144,6 +151,7 @@ struct FollowLight: NSViewRepresentable {
             glow.mask = lightMask
             glow.addSublayer(light)
             layer?.addSublayer(line)
+            layer?.addSublayer(fill)
             layer?.addSublayer(glow)
         }
 
@@ -152,6 +160,7 @@ struct FollowLight: NSViewRepresentable {
         override var wantsUpdateLayer: Bool { true }
         override func updateLayer() {
             line.strokeColor = color.withAlphaComponent(0.4).cgColor
+            fill.strokeColor = color.withAlphaComponent(0.85).cgColor
             let clear = color.withAlphaComponent(0).cgColor
             let isDark = effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
             light.colors = [(isDark ? .white : color).cgColor, color.cgColor, clear, clear]
@@ -162,9 +171,8 @@ struct FollowLight: NSViewRepresentable {
             CATransaction.begin()
             CATransaction.setDisableActions(true)
             let inset = line.lineWidth / 2
-            let path = RoundedRectangle(cornerRadius: Plate.corner - inset, style: .continuous)
-                .path(in: bounds.insetBy(dx: inset, dy: inset)).cgPath
-            for shape in [line, lightMask] + halos {
+            let path = Self.edge(of: bounds.insetBy(dx: inset, dy: inset), corner: Plate.corner - inset)
+            for shape in [line, fill, lightMask] + halos {
                 shape.frame = bounds
                 shape.path = path
             }
@@ -172,6 +180,30 @@ struct FollowLight: NSViewRepresentable {
             let side = hypot(bounds.width, bounds.height) + 24
             light.bounds = CGRect(x: 0, y: 0, width: side, height: side)
             light.position = CGPoint(x: bounds.midX, y: bounds.midY)
+            CATransaction.commit()
+        }
+
+        /// Clockwise from the middle of the top.
+        private static func edge(of rect: CGRect, corner: CGFloat) -> CGPath {
+            let path = CGMutablePath()
+            path.move(to: CGPoint(x: rect.midX, y: rect.maxY))
+            for (tip, next) in [(CGPoint(x: rect.maxX, y: rect.maxY), CGPoint(x: rect.maxX, y: rect.midY)),
+                                    (CGPoint(x: rect.maxX, y: rect.minY), CGPoint(x: rect.midX, y: rect.minY)),
+                                    (CGPoint(x: rect.minX, y: rect.minY), CGPoint(x: rect.minX, y: rect.midY)),
+                                    (CGPoint(x: rect.minX, y: rect.maxY), CGPoint(x: rect.midX, y: rect.maxY))] {
+                path.addArc(tangent1End: tip, tangent2End: next, radius: corner)
+            }
+            path.closeSubpath()
+            return path
+        }
+
+        private func showProgress() {
+            CATransaction.begin()
+            CATransaction.setDisableActions(!isAnimated)
+            CATransaction.setAnimationDuration(0.8)
+            CATransaction.setAnimationTimingFunction(CAMediaTimingFunction(name: .easeInEaseOut))
+            fill.strokeEnd = progress ?? 0
+            for shape in [lightMask] + halos { shape.strokeEnd = progress ?? 1 }
             CATransaction.commit()
         }
 

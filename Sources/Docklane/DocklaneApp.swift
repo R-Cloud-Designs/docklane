@@ -246,5 +246,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         WorkspaceManager.shared.start()
         KeyboardPlacer.start()
         WindowRules.start()
+        GnomonLink.shared.start()
     }
 }

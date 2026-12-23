@@ -1,0 +1,339 @@
+import XCTest
+@testable import Docklane
+@testable import DocklaneCore
+
+private func window(_ id: WindowNumber, _ bundleID: String = "app", title: String = "", onScreen: Bool = true,
+                    minimized: Bool = false, spaces: [UInt64] = []) -> DockWindow {
+    DockWindow(id: id, pid: 501, bundleID: bundleID, appName: "App", title: title, bounds: .zero,
+               isOnScreen: onScreen, isMinimized: minimized, spaceIDs: spaces)
+}
+
+private func request(_ text: String) -> LinkRequest? { LinkRequest(line: Data(text.utf8)) }
+
+private func marks(_ text: String) -> [LinkMark] {
+    guard case .marks(let marks) = request(#"{"op":"marks","marks":\#(text)}"#) else { return [] }
+    return marks
+}
+
+final class LinkTests: XCTestCase {
+    func testRequests() {
+        XCTAssertEqual(request(#"{"op":"windows"}"#), .windows)
+        XCTAssertEqual(request(#"{"op":"focus","id":1234}"#), .focus(1234))
+        XCTAssertEqual(request(#"{"op":"follows"}"#), .follows)
+        XCTAssertEqual(request(#"{"op":"marks","marks":[]}"#), .marks([]))
+        let two = marks(#"[{"id":7,"state":"working","line":"Writes"},{"bundle":"app","state":"needs"}]"#)
+        XCTAssertEqual(two.map(\.id), [7, nil])
+        XCTAssertEqual(two.map(\.bundle), [nil, "app"])
+        XCTAssertEqual(two.map(\.state), [.working, .needs])
+        XCTAssertEqual(two.map(\.line), ["Writes", nil])
+    }
+
+    func testEverythingElseIsNoRequest() {
+        for text in ["", "nonsense", "[]", "{}", "null", #"{"op":7}"#, #"{"op":"quit"}"#, #"{"op":"focus"}"#,
+                     #"{"op":"focus","id":-1}"#, #"{"op":"focus","id":99999999999}"#, #"{"op":"focus","id":"1"}"#,
+                     #"{"op":"marks"}"#, #"{"op":"marks","marks":[{"id":1,"state":"asleep"}]}"#,
+                     #"{"op":"marks","marks":[{"state":"done"}]}"#, String(repeating: "[", count: 60_000)] {
+            XCTAssertNil(request(text), String(text.prefix(60)))
+        }
+        XCTAssertNil(LinkRequest(line: Data([0xFF, 0x00, 0xC3])))
+    }
+
+    func testLineOfAMarkIsShortAndOneLine() {
+        XCTAssertEqual(marks(#"[{"id":1,"state":"needs","line":" Shall I\nsave it? "}]"#).first?.line, "Shall I save it?")
+        XCTAssertNil(marks(#"[{"id":1,"state":"needs","line":" \n"}]"#)[0].line)
+        let long = String(repeating: "a", count: 5000)
+        XCTAssertEqual(marks(#"[{"id":1,"state":"needs","line":"\#(long)"}]"#)[0].line?.count, 200)
+    }
+
+    func testProgressAndEndAreKeptOnlyWhenTheyMakeSense() {
+        let good = marks(#"[{"id":1,"state":"working","progress":0.4,"endsMs":1798000000000},{"id":2,"state":"done","progress":1},{"id":3,"state":"working"}]"#)
+        XCTAssertEqual(good.map(\.progress), [0.4, 1, nil])
+        XCTAssertEqual(good.map(\.endsMs), [1_798_000_000_000, nil, nil])
+        for extra in [#""progress":1.01,"endsMs":0"#, #""progress":-0.1,"endsMs":-5"#, #""progress":"half","endsMs":1e300"#,
+                      #""progress":null,"endsMs":null"#] {
+            let mark = marks(#"[{"id":1,"state":"working","line":"Writes",\#(extra)}]"#).first
+            XCTAssertEqual(mark?.line, "Writes", "the mark stays: \(extra)")
+            XCTAssertNil(mark?.progress, extra)
+            XCTAssertNil(mark?.endsMs, extra)
+        }
+    }
+
+    func testMarksGoToTheirTile() {
+        var all = LinkMarks()
+        all.set(marks(#"[{"id":1,"state":"working"},{"bundle":"b","state":"done"},{"id":3,"state":"needs"}]"#), client: 1)
+        func state(_ windows: DockWindow..., carriers: Set<WindowNumber> = []) -> LinkMark.State? {
+            all.mark(for: windows, badgeCarriers: carriers)?.state
+        }
+        XCTAssertEqual(state(window(1)), .working)
+        XCTAssertNil(state(window(2)))
+        XCTAssertEqual(state(window(4, "b"), carriers: [4]), .done)
+        XCTAssertNil(state(window(5, "b"), carriers: [4]), "one tile speaks for the app, as with badges")
+        XCTAssertEqual(state(window(1), window(3), window(4, "b"), carriers: [4]), .needs, "a group shows the loudest")
+        XCTAssertEqual(state(window(1), window(4, "b"), carriers: [4]), .done)
+
+        all.set(marks(#"[{"id":2,"state":"done"}]"#), client: 1)
+        XCTAssertNil(state(window(1)), "each call replaces all marks")
+        XCTAssertEqual(state(window(2)), .done)
+        XCTAssertTrue(all.contains(marks(#"[{"id":2,"state":"done"}]"#)[0]))
+        XCTAssertFalse(all.contains(marks(#"[{"id":2,"state":"done","line":"Again"}]"#)[0]), "news, not the mark that was read")
+        all.set([], client: 1)
+        XCTAssertEqual(all, LinkMarks())
+    }
+
+    func testLines() {
+        var lines = LinkLines()
+        XCTAssertEqual(lines.append(Data("one\ntw".utf8)), [Data("one".utf8)])
+        XCTAssertEqual(lines.append(Data("o\n\n".utf8)), [Data("two".utf8), Data()])
+        let full = Data(repeating: 0x61, count: LinkLines.limit)
+        XCTAssertEqual(lines.append(full + Data("\n".utf8)), [full])
+        XCTAssertEqual(lines.append(full), [])
+        XCTAssertEqual(lines.append(full), [nil], "told once, as soon as it is too long")
+        XCTAssertEqual(lines.append(full), [])
+        XCTAssertEqual(lines.append(Data("rest\nnext\n".utf8)), [Data("next".utf8)])
+    }
+
+    func testWindowsReply() throws {
+        let spaces = [SpaceInfo(id: 10, isFullScreen: false, desktopNumber: 1, display: "a", isShown: false),
+                      SpaceInfo(id: 11, isFullScreen: false, desktopNumber: 2, display: "a", isShown: true),
+                      SpaceInfo(id: 12, isFullScreen: true, desktopNumber: nil, display: "a", isShown: false)]
+        let windows = [window(1, title: "A \"b\"\nc", spaces: [11]), window(2, onScreen: false, spaces: [10]),
+                       window(3, onScreen: false, spaces: [12]), window(4, spaces: [10, 11]),
+                       window(5, onScreen: false, minimized: true), window(6)]
+        let line = LinkReply.windows(windows, spaces: spaces, focused: 1).line
+        XCTAssertEqual(line.filter { $0 == 0x0A }.count, 1, "one line, whatever a title holds")
+
+        let reply = try XCTUnwrap(JSONSerialization.jsonObject(with: line) as? [String: Any])
+        XCTAssertEqual(reply["ok"] as? Bool, true)
+        let list = try XCTUnwrap(reply["windows"] as? [[String: Any]])
+        XCTAssertEqual(list[0] as NSDictionary, [
+            "id": 1, "pid": 501, "app": "App", "bundle": "app", "title": "A \"b\"\nc", "desktop": 2,
+            "fullScreen": false, "current": true, "minimized": false, "focused": true,
+        ] as NSDictionary)
+        XCTAssertEqual(list.map { $0["id"] as? Int }, [1, 2, 3, 4, 5, 6])
+        XCTAssertEqual(list.map { $0["desktop"] as? Int }, [2, 1, nil, 2, nil, nil])
+        XCTAssertTrue(list[2]["desktop"] is NSNull, "null, not left out")
+        XCTAssertEqual(list.map { $0["fullScreen"] as? Bool }, [false, false, true, false, false, false])
+        XCTAssertEqual(list.map { $0["current"] as? Bool }, [true, false, false, true, false, true])
+        XCTAssertEqual(list.map { $0["minimized"] as? Bool }, [false, false, false, false, true, false])
+        XCTAssertEqual(list.map { $0["focused"] as? Bool }, [true, false, false, false, false, false])
+
+        // Followed windows have the same shape.
+        func object(_ reply: LinkReply) throws -> NSDictionary {
+            try XCTUnwrap(JSONSerialization.jsonObject(with: reply.line) as? NSDictionary)
+        }
+        XCTAssertEqual(try object(.follows([windows[0]], spaces: spaces, focused: 1)), ["ok": true, "follows": [list[0]]] as NSDictionary)
+        XCTAssertEqual(try object(.follow(isOn: false, windows[1], spaces: spaces, focused: 1)),
+                       ["event": "follow", "on": false, "window": list[1]] as NSDictionary)
+    }
+}
+
+/// A real socket in a temporary folder, with made-up windows behind it.
+@MainActor
+final class LinkServerTests: XCTestCase {
+    private var path = ""
+    private var marks = LinkMarks()
+    private var servers: [LinkServer] = []
+
+    override func setUp() async throws {
+        path = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString.prefix(8)).sock").path(percentEncoded: false)
+    }
+
+    override func tearDown() async throws { unlink(path) }
+
+    private func startServer() -> Bool {
+        let server = LinkServer(patience: 1) { [unowned self] request, client in
+            switch request {
+            case .windows: return .windows([window(1, title: "Notes")], spaces: [], focused: 1)
+            case .focus(1): return .ok
+            case .focus(2): return .error("not focused")
+            case .focus: return .error("gone")
+            case .marks(let new):
+                marks.set(new, client: client)
+                return .ok
+            case .follows: return .follows([], spaces: [], focused: nil)
+            }
+        } closed: { [unowned self] in marks.set([], client: $0) }
+        servers.append(server)
+        return server.start(at: path)
+    }
+
+    private func state(_ id: WindowNumber) -> LinkMark.State? { marks.mark(for: [window(id)], badgeCarriers: [])?.state }
+
+    private func waitUntil(_ isDone: () -> Bool) async {
+        for _ in 0..<500 where !isDone() { try? await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertTrue(isDone())
+    }
+
+    func testEachOperationOnOneConnection() async throws {
+        XCTAssertTrue(startServer())
+        let client = try Client(path)
+        let windows = await client.ask(#"{"op":"windows"}"#)
+        XCTAssertTrue(windows.contains(#""title":"Notes""#), windows)
+        let answers = await [client.ask(#"{"op":"focus","id":1}"#), client.ask(#"{"op":"focus","id":2}"#), client.ask(#"{"op":"focus","id":3}"#)]
+        XCTAssertEqual(answers, [#"{"ok":true}"#, #"{"error":"not focused","ok":false}"#, #"{"error":"gone","ok":false}"#])
+        let marked = await client.ask(#"{"op":"marks","marks":[{"id":1,"state":"needs","line":"Save?"}]}"#)
+        XCTAssertEqual(marked, #"{"ok":true}"#)
+        XCTAssertEqual(state(1), .needs)
+        client.close()
+    }
+
+    func testBrokenAndTooLongLinesAreAnsweredAndTheConnectionGoesOn() async throws {
+        XCTAssertTrue(startServer())
+        let client = try Client(path)
+        _ = await client.ask(#"{"op":"marks","marks":[{"id":1,"state":"working"}]}"#)
+        let broken = await client.ask(#"{"op":"#)
+        XCTAssertEqual(broken, #"{"error":"bad request","ok":false}"#)
+        let long = await client.ask(String(repeating: "x", count: 200_000))
+        XCTAssertEqual(long, #"{"error":"line too long","ok":false}"#)
+        let good = await client.ask(#"{"op":"focus","id":1}"#)
+        XCTAssertEqual(good, #"{"ok":true}"#)
+        XCTAssertEqual(state(1), .working)
+        client.close()
+    }
+
+    func testAClosedConnectionTakesOnlyItsMarksAlong() async throws {
+        XCTAssertTrue(startServer())
+        let first = try Client(path), second = try Client(path)
+        _ = await first.ask(#"{"op":"marks","marks":[{"id":1,"state":"needs"}]}"#)
+        _ = await second.ask(#"{"op":"marks","marks":[{"id":2,"state":"done"}]}"#)
+        XCTAssertEqual(state(1), .needs)
+        first.close()
+        await waitUntil { state(1) == nil }
+        XCTAssertEqual(state(2), .done)
+        second.close()
+        await waitUntil { marks == LinkMarks() }
+    }
+
+    func testAClientThatDoesNotReadHoldsUpNobody() async throws {
+        XCTAssertTrue(startServer())
+        let deaf = try Client(path)
+        await deaf.send(#"{"op":"marks","marks":[{"id":1,"state":"needs"}]}"#)
+        await deaf.send(Array(repeating: #"{"op":"windows"}"#, count: 300).joined(separator: "\n"))
+        let client = try Client(path)
+        let answer = await client.ask(#"{"op":"focus","id":1}"#)
+        XCTAssertEqual(answer, #"{"ok":true}"#)
+        await waitUntil { state(1) == .needs }
+        // Leaves with answers under way: an error for its thread, not the end of the app.
+        deaf.close()
+        await waitUntil { state(1) == nil }
+        client.close()
+    }
+
+    func testFollowLinesGoOnlyToWhoAskedAndAfterTheAnswer() async throws {
+        XCTAssertTrue(startServer())
+        let follower = try Client(path), other = try Client(path)
+        _ = await other.ask(#"{"op":"marks","marks":[]}"#)
+        servers[0].tellFollowers(.follow(isOn: true, window(8), spaces: [], focused: nil))
+        let answer = await follower.ask(#"{"op":"follows"}"#)
+        XCTAssertEqual(answer, #"{"follows":[],"ok":true}"#, "and not the change before it")
+        servers[0].tellFollowers(.follow(isOn: true, window(9), spaces: [], focused: nil))
+        servers[0].tellFollowers(.follow(isOn: false, window(9), spaces: [], focused: nil))
+        let on = await follower.readLine(), off = await follower.readLine()
+        XCTAssertTrue(on.contains(#""event":"follow""#) && on.contains(#""on":true"#) && on.contains(#""id":9"#), on)
+        XCTAssertTrue(off.contains(#""on":false"#), off)
+        // It still takes requests, and the other one got nothing in between.
+        let answers = await [follower.ask(#"{"op":"focus","id":1}"#), other.ask(#"{"op":"focus","id":1}"#)]
+        XCTAssertEqual(answers, [#"{"ok":true}"#, #"{"ok":true}"#])
+        follower.close()
+        other.close()
+    }
+
+    func testAFollowerThatDoesNotReadIsDroppedWithoutAWait() async throws {
+        XCTAssertTrue(startServer())
+        let deaf = try Client(path), good = try Client(path)
+        _ = await deaf.ask(#"{"op":"marks","marks":[{"id":1,"state":"needs"}]}"#)
+        _ = await deaf.ask(#"{"op":"follows"}"#)
+        _ = await good.ask(#"{"op":"follows"}"#)
+        let start = ContinuousClock.now
+        for id in 1...500 { servers[0].tellFollowers(.follow(isOn: true, window(WindowNumber(id)), spaces: [], focused: nil)) }
+        XCTAssertLessThan(ContinuousClock.now - start, .milliseconds(200), "sending never waits for a reader")
+        for id in 1...500 {
+            let line = await good.readLine()
+            XCTAssertTrue(line.contains(#""id":\#(id),"#), line)
+        }
+        // Never closed by its own side, yet its connection ends and takes the mark along.
+        await waitUntil { state(1) == nil }
+        let answer = await good.ask(#"{"op":"focus","id":1}"#)
+        XCTAssertEqual(answer, #"{"ok":true}"#)
+        deaf.close()
+        good.close()
+    }
+
+    func testAStaleSocketIsReplacedAndOnlyForThisUser() async throws {
+        let old = socket(AF_UNIX, SOCK_STREAM, 0)
+        XCTAssertEqual(withAddress(path) { Darwin.bind(old, $0, $1) }, 0)
+        close(old)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: path))
+
+        XCTAssertTrue(startServer())
+        let client = try Client(path)
+        let answer = await client.ask(#"{"op":"focus","id":1}"#)
+        XCTAssertEqual(answer, #"{"ok":true}"#)
+        XCTAssertEqual(try FileManager.default.attributesOfItem(atPath: path)[.posixPermissions] as? Int, 0o600)
+        client.close()
+    }
+
+    func testASocketInUseAndOtherFilesStay() async throws {
+        XCTAssertTrue(startServer())
+        XCTAssertFalse(startServer())
+        let client = try Client(path)
+        let answer = await client.ask(#"{"op":"focus","id":1}"#)
+        XCTAssertEqual(answer, #"{"ok":true}"#)
+        client.close()
+
+        path += ".txt"
+        try Data("mine".utf8).write(to: URL(filePath: path))
+        XCTAssertFalse(startServer())
+        XCTAssertEqual(try String(contentsOfFile: path, encoding: .utf8), "mine")
+        unlink(path)
+        path = String(repeating: "long", count: 40)
+        XCTAssertFalse(startServer(), "no room for the path in a socket address")
+    }
+}
+
+private func withAddress(_ path: String, _ body: (UnsafePointer<sockaddr>, socklen_t) -> Int32) -> Int32 {
+    var address = sockaddr_un()
+    address.sun_family = sa_family_t(AF_UNIX)
+    withUnsafeMutableBytes(of: &address.sun_path) { $0.copyBytes(from: path.utf8) }
+    return withUnsafePointer(to: &address) {
+        $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { body($0, socklen_t(MemoryLayout<sockaddr_un>.size)) }
+    }
+}
+
+/// The other end, with blocking calls off the main thread; gives up after 5 s.
+private final class Client: Sendable {
+    private let fd: Int32
+
+    init(_ path: String) throws {
+        fd = socket(AF_UNIX, SOCK_STREAM, 0)
+        var patience = timeval(tv_sec: 5, tv_usec: 0), on: Int32 = 1
+        for option in [SO_RCVTIMEO, SO_SNDTIMEO] {
+            setsockopt(fd, SOL_SOCKET, option, &patience, socklen_t(MemoryLayout<timeval>.size))
+        }
+        setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &on, socklen_t(MemoryLayout<Int32>.size))
+        guard withAddress(path, { connect(fd, $0, $1) }) == 0 else { throw POSIXError(.init(rawValue: errno) ?? .EIO) }
+    }
+
+    func close() { _ = Darwin.close(fd) }
+
+    nonisolated func send(_ line: String) async {
+        let bytes = Array((line + "\n").utf8)
+        var sent = 0
+        while sent < bytes.count {
+            let count = bytes[sent...].withUnsafeBytes { write(fd, $0.baseAddress, $0.count) }
+            guard count > 0 else { return }
+            sent += count
+        }
+    }
+
+    nonisolated func ask(_ line: String) async -> String {
+        await send(line)
+        return await readLine()
+    }
+
+    nonisolated func readLine() async -> String {
+        var answer: [UInt8] = [], byte: UInt8 = 0
+        while read(fd, &byte, 1) == 1, byte != UInt8(ascii: "\n") { answer.append(byte) }
+        return String(decoding: answer, as: UTF8.self)
+    }
+}

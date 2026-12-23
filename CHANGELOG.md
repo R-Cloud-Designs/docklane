@@ -24,6 +24,10 @@ All notable changes to Docklane are listed here. The format follows
 - Follow: choose it in the menu of a tile and a light travels along its edge while the window
   changes. When the window stays the same for 30 seconds its tile calls, and says how long it has
   been quiet; opening it then ends the follow
+- Local link for Gnomon, off by default (`defaults write io.github.mertdurukan.docklane gnomonLink
+  -bool YES`): another app of yours can list and focus windows, hear which ones you follow, and tell
+  what goes on in them. The edge of a tile then fills with the real progress, and the tile shows the
+  time left and calls when the work is done or needs you
 - Groups: windows of one app share a tile with their number. It opens when you hover over it and
   closes when the pointer leaves the panel; a click goes to the window of the app you used last.
   Can be turned off in Settings → Appearance

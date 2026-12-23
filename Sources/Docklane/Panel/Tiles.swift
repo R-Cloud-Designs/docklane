@@ -28,6 +28,8 @@ struct WindowTile: View {
     var isBusy = false
     /// The user keeps an eye on it.
     var follow: Follow?
+    /// What a linked app (Gnomon) knows about it.
+    var mark: LinkMark?
     let metrics: PanelMetrics
     let edge: PanelEdge
     /// Screen area outside the panel, for "Fill Screen".
@@ -65,8 +67,9 @@ struct WindowTile: View {
             .overlay {
                 if isCalling && !isFocused {
                     RunningLight()
-                } else if follow != nil {
-                    FollowLight(color: isFocused ? .white : .controlAccentColor, isMoving: isBusy)
+                } else if follow != nil || isAtWork {
+                    FollowLight(color: isFocused ? .white : .controlAccentColor, isMoving: isBusy || isAtWork,
+                                progress: isAtWork ? mark?.progress : nil)
                         .allowsHitTesting(false)
                         .transition(.opacity)
                 }
@@ -74,7 +77,7 @@ struct WindowTile: View {
             .overlay { if isKeyboardSelected { shape.strokeBorder(.primary, lineWidth: 3) } }
             .anchorPreference(key: FocusedTile.self, value: .bounds) { isFocused ? $0 : nil }
             .animation(Motion.settle(reduceMotion), value: isCalling)
-            .animation(Motion.settle(reduceMotion), value: follow == nil)
+            .animation(Motion.settle(reduceMotion), value: follow != nil || isAtWork)
             .animation(Motion.settle(reduceMotion), value: window.isMinimized)
             .animation(Motion.quick(reduceMotion), value: isHovered)
             .animation(Motion.quick(reduceMotion), value: isFocused)
@@ -92,11 +95,11 @@ struct WindowTile: View {
             }
             .onTapGesture(perform: activate)
             .contextMenu { menu }
-            .help(followText(.wide).map { "\(title)\n\($0)" } ?? title)
+            .help(status(.wide).map { "\(title)\n\($0)" } ?? title)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(group.map { Text(verbatim: "\(window.appName), \(String(localized: "\($0.count) windows"))") }
                 ?? Text(verbatim: window.title.isEmpty ? window.appName : "\(window.appName), \(title)"))
-            .accessibilityValue(followText(.wide).map { Text(verbatim: $0) } ?? (isCalling ? Text("Needs attention")
+            .accessibilityValue(status(.wide).map { Text(verbatim: $0) } ?? (isCalling ? Text("Needs attention")
                 : window.isMinimized ? Text("Minimized") : (isFocused ? Text("Active") : Text(verbatim: ""))))
             .accessibilityAddTraits(.isButton)
             .accessibilityAction(.default) { if let group, !group.isOpen { group.open() } else { activate() } }
@@ -137,14 +140,17 @@ struct WindowTile: View {
                     .opacity(isDimmed ? 0.55 : 1)
             }
             VStack(alignment: .leading, spacing: 1) {
-                Text(verbatim: title)
+                // A large tile has one line; its picture and icon tell which window it is.
+                Text(verbatim: metrics.isSmall ? title : mark?.line ?? title)
                     .font(.system(size: metrics.fontSize, weight: .semibold))
                     .foregroundStyle(ink)
                     .lineLimit(1)
                 if metrics.isSmall {
                     Group {
-                        if let follow {
-                            if follow.quietSince == nil { time(of: follow) } else { ticking { Text(verbatim: followText(.narrow) ?? "") } }
+                        if let follow, mark == nil, follow.quietSince == nil {
+                            time(of: follow)
+                        } else if follow != nil || mark != nil {
+                            ticking { Text(verbatim: status(.narrow) ?? "") }
                         } else if let information {
                             Text(verbatim: information)
                         }
@@ -154,15 +160,21 @@ struct WindowTile: View {
                     .lineLimit(1)
                 }
             }
-            .opacity(metrics.isSmall || settings.alwaysShowTitles || isHovered || isFocused || isCalling ? 1 : 0)
+            .opacity(metrics.isSmall || settings.alwaysShowTitles || isHovered || isFocused || isCalling || mark?.line != nil ? 1 : 0)
             Spacer(minLength: 0)
             if isPlayingAudio { SoundBars(color: isFocused ? .white : .labelColor).frame(width: 15, height: 13) }
             if let badge { BadgeView(text: badge) }
-            if let follow, !metrics.isSmall {
-                time(of: follow)
-                    .font(.system(size: metrics.fontSize - 1, weight: .semibold))
-                    .foregroundStyle(ink.opacity(0.8))
-                    .fixedSize()
+            if !metrics.isSmall {
+                Group {
+                    if isAtWork, let mark, mark.endsMs != nil || mark.progress != nil {
+                        ticking { Text(verbatim: Self.remaining(mark, .narrow).map { "~\($0)" } ?? Self.percent(mark) ?? "").monospacedDigit() }
+                    } else if let follow, mark == nil || isAtWork {
+                        time(of: follow)
+                    }
+                }
+                .font(.system(size: metrics.fontSize - 1, weight: .semibold))
+                .foregroundStyle(ink.opacity(0.8))
+                .fixedSize()
             }
             if let group {
                 Text(verbatim: group.count.formatted())
@@ -181,7 +193,33 @@ struct WindowTile: View {
         .opacity(isDimmed ? 0.8 : 1)
     }
 
-    /// Keeps `elapsed` up to date.
+    private var isAtWork: Bool { mark?.state == .working }
+
+    /// What a linked app knows comes before what the pictures tell.
+    private func status(_ width: Duration.UnitsFormatStyle.UnitWidth) -> String? {
+        guard let mark else { return followText(width) }
+        switch mark.state {
+        case .needs: return mark.line ?? String(localized: "Needs attention")
+        case .done: return mark.line ?? String(localized: "Done")
+        case .working:
+            let rest = Self.remaining(mark, width).map { String(localized: "About \($0) left") } ?? Self.percent(mark)
+            let known = [mark.line, rest].compactMap { $0 }
+            return known.isEmpty ? followText(width) ?? String(localized: "Working…") : known.joined(separator: " · ")
+        }
+    }
+
+    /// Nil once the guess has passed: it was wrong, so it says nothing more.
+    private static func remaining(_ mark: LinkMark, _ width: Duration.UnitsFormatStyle.UnitWidth) -> String? {
+        guard let ends = mark.endsMs else { return nil }
+        let seconds = Double(ends) / 1000 - Date().timeIntervalSince1970
+        return seconds > 0 ? duration(Int(seconds), width, .up) : nil
+    }
+
+    private static func percent(_ mark: LinkMark) -> String? {
+        mark.progress?.formatted(.percent.precision(.fractionLength(0)))
+    }
+
+    /// Keeps times up to date.
     private func ticking(@ViewBuilder _ text: @escaping () -> some View) -> some View {
         TimelineView(.periodic(from: follow?.quietSince ?? follow?.start ?? .now, by: 10)) { _ in text() }
     }
@@ -202,10 +240,15 @@ struct WindowTile: View {
     }
 
     private static func elapsed(since start: Date, _ width: Duration.UnitsFormatStyle.UnitWidth) -> String {
-        let seconds = max(0, Int(Date().timeIntervalSince(start)))
-        let units: Set<Duration.UnitsFormatStyle.Unit> = seconds < 60 ? [.seconds] : [.hours, .minutes]
-        return Duration.seconds(seconds < 60 ? seconds / 10 * 10 : seconds)
-            .formatted(.units(allowed: units, width: width, fractionalPart: .hide(rounded: .down)))
+        duration(max(0, Int(Date().timeIntervalSince(start))), width, .down)
+    }
+
+    private static func duration(_ seconds: Int, _ width: Duration.UnitsFormatStyle.UnitWidth,
+                                 _ rounded: FloatingPointRoundingRule) -> String {
+        let tens = Int((Double(seconds) / 10).rounded(rounded)) * 10
+        let units: Set<Duration.UnitsFormatStyle.Unit> = tens < 60 ? [.seconds] : [.hours, .minutes]
+        return Duration.seconds(tens < 60 ? tens : seconds)
+            .formatted(.units(allowed: units, width: width, fractionalPart: .hide(rounded: rounded)))
     }
 
     /// The most useful fact about the window, for small tiles.
