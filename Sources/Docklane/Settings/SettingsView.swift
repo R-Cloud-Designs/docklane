@@ -112,6 +112,7 @@ private struct BehaviorSettings: View {
                         }
                     }
                 }
+                Toggle("Hide the panel in full screen", isOn: $settings.hidesInFullScreen)
                 Toggle("Keep windows clear of the panel", isOn: $settings.keepWindowsClear)
                     .disabled(settings.autoHide)
                     .help("Only while the panel is always visible.")

@@ -14,6 +14,8 @@ final class AppSettings {
     var smallTiles: Bool { didSet { store(smallTiles, "smallTiles") } }
     var edge: PanelEdge { didSet { store(edge.rawValue, "edge") } }
     var autoHide: Bool { didSet { store(autoHide, "autoHide") } }
+    /// No panel over a full-screen window; the keyboard shortcut still brings it.
+    var hidesInFullScreen: Bool { didSet { store(hidesInFullScreen, "hidesInFullScreen") } }
     /// Seconds the panel stays after the pointer leaves it.
     var autoHideDelay: Double { didSet { store(autoHideDelay, "autoHideDelay") } }
     var showBackground: Bool { didSet { store(showBackground, "showBackground") } }
@@ -91,6 +93,7 @@ final class AppSettings {
             "hoverOpensWindow": true,
             "edge": PanelEdge.left.rawValue,
             "autoHide": false,
+            "hidesInFullScreen": true,
             "autoHideDelay": 0.4,
             "showBackground": false,
             "backgroundFillsEdge": false,
@@ -120,6 +123,7 @@ final class AppSettings {
         hoverOpensWindow = defaults.bool(forKey: "hoverOpensWindow")
         edge = PanelEdge(rawValue: defaults.string(forKey: "edge") ?? "") ?? .left
         autoHide = defaults.bool(forKey: "autoHide")
+        hidesInFullScreen = defaults.bool(forKey: "hidesInFullScreen")
         autoHideDelay = defaults.double(forKey: "autoHideDelay")
         showBackground = defaults.bool(forKey: "showBackground")
         backgroundFillsEdge = defaults.bool(forKey: "backgroundFillsEdge")

@@ -27,6 +27,8 @@ All notable changes to Docklane are listed here. The format follows
 
 ### Changed
 
+- The panel hides while its display shows a full-screen window; the keyboard shortcut still opens it
+  there. Can be turned off in Settings → Behavior
 - New look for the panel, light and dark: every tile has its icon and title under the picture, and
   the colour of its plate tells its state. The plate of the active window glides from tile to tile;
   minimized windows fold up to their title. Motion follows Reduce Motion

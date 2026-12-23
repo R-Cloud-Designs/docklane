@@ -269,6 +269,7 @@ final class PanelController {
             _ = settings.smallTiles
             _ = settings.edge
             _ = settings.autoHide
+            _ = settings.hidesInFullScreen
             _ = settings.hotKey
             _ = settings.navigationHotKey
             _ = settings.keepWindowsClear
@@ -288,7 +289,8 @@ final class PanelController {
         }
     }
 
-    /// Entering or leaving a full-screen space moves a top panel (the menu bar is hidden there).
+    /// Entering or leaving a full-screen space hides or shows the panel, and moves a top one (the
+    /// menu bar is hidden there).
     /// Only that is redone on a Space change, not the hot keys and pointer monitors.
     private func observeSpaces() {
         withObservationTracking {
@@ -303,6 +305,7 @@ final class PanelController {
                     self.onLayoutChanged?()
                 }
                 self.fullScreenShown = shown
+                self.applyVisibility()
                 self.observeSpaces()
             }
         }
@@ -332,7 +335,9 @@ final class PanelController {
     private func applyVisibility() {
         for (displayID, entry) in panels {
             let previewing = previewUntil.map { $0 > Date() } ?? false
-            let visible = previewing || !settings.autoHide || revealed.contains(displayID) || navigationDisplay == displayID
+            let isAway = settings.hidesInFullScreen && Self.showsFullScreenSpace(entry.screen)
+            let visible = previewing || navigationDisplay == displayID
+                || (!isAway && (!settings.autoHide || revealed.contains(displayID)))
             let wasShown = Self.isShown(entry.panel)
             setVisible(entry.panel, visible)
             // Only the panel that is going away takes the preview with it; another display's
