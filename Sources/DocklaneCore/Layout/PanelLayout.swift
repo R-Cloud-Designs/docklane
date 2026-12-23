@@ -35,20 +35,15 @@ public struct PanelMetrics: Equatable, Sendable {
         smallWidth = (132 + s * 110).rounded()
     }
 
-    /// Whole tile: picture and caption. A minimized window has no picture; a calling one is
-    /// larger along the edge.
-    public func plateSize(imageSize: CGSize?, edge: PanelEdge, isCalling: Bool = false, isMinimized: Bool = false) -> CGSize {
-        if isSmall {
-            let row = CGSize(width: smallWidth, height: captionHeight)
-            return isCalling ? Self.callingSize(row, edge: edge) : row
-        }
+    /// Whole tile: picture and caption. A minimized window has no picture.
+    public func plateSize(imageSize: CGSize?, edge: PanelEdge, isMinimized: Bool = false) -> CGSize {
+        if isSmall { return CGSize(width: smallWidth, height: captionHeight) }
         let margins = 2 * Self.pictureInset
-        if isMinimized && !isCalling {
+        if isMinimized {
             return edge.isVertical ? CGSize(width: tileWidth + margins, height: captionHeight)
                 : CGSize(width: tileHeight + margins, height: tileHeight + Self.pictureInset + captionHeight)
         }
-        let resting = tileSize(imageSize: imageSize, edge: edge)
-        let picture = isCalling ? Self.callingSize(resting, edge: edge) : resting
+        let picture = tileSize(imageSize: imageSize, edge: edge)
         return CGSize(width: picture.width + margins, height: picture.height + Self.pictureInset + captionHeight)
     }
 
@@ -96,15 +91,6 @@ public struct PanelMetrics: Equatable, Sendable {
             return CGSize(width: tileWidth, height: (tileWidth * ratio).rounded())
         }
         return CGSize(width: (tileHeight / ratio).rounded(), height: tileHeight)
-    }
-
-    /// A tile that calls for attention grows along the edge; across it the panel has no room.
-    public static let callingScale: CGFloat = 1.35
-
-    public static func callingSize(_ size: CGSize, edge: PanelEdge) -> CGSize {
-        edge.isVertical
-            ? CGSize(width: size.width, height: (size.height * callingScale).rounded())
-            : CGSize(width: (size.width * callingScale).rounded(), height: size.height)
     }
 }
 

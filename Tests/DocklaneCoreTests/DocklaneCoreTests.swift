@@ -308,10 +308,9 @@ final class PanelMetricsTests: XCTestCase {
                 let metrics = PanelMetrics(size: Double(step) / 10, small: small)
                 for edge in PanelEdge.allCases {
                     let room = metrics.thickness(for: edge) - PanelMetrics.edgeGap - PanelMetrics.edgeInset
-                    for (calling, minimized) in [(false, false), (true, false), (false, true), (true, true)] {
-                        let plate = metrics.plateSize(imageSize: CGSize(width: 900, height: 700), edge: edge,
-                                                      isCalling: calling, isMinimized: minimized)
-                        XCTAssertEqual(edge.isVertical ? plate.width : plate.height, room, "\(edge) \(small) \(calling) \(minimized)")
+                    for minimized in [false, true] {
+                        let plate = metrics.plateSize(imageSize: CGSize(width: 900, height: 700), edge: edge, isMinimized: minimized)
+                        XCTAssertEqual(edge.isVertical ? plate.width : plate.height, room, "\(edge) \(small) \(minimized)")
                     }
                 }
             }

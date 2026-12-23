@@ -12,7 +12,7 @@ struct WindowTile: View {
     let customLabel: String?
     let isFocused: Bool
     var isKeyboardSelected = false
-    /// Has news: larger, on an orange plate with a bell, until the window is opened.
+    /// Has news: a light runs around it, then an orange line stays, until the window is opened.
     var isCalling = false
     let badge: String?
     var isPlayingAudio = false
@@ -32,7 +32,7 @@ struct WindowTile: View {
     private var isPrivate: Bool { settings.isPrivate(window.bundleID) }
 
     var body: some View {
-        let size = metrics.plateSize(imageSize: image?.size, edge: edge, isCalling: isCalling, isMinimized: window.isMinimized)
+        let size = metrics.plateSize(imageSize: image?.size, edge: edge, isMinimized: window.isMinimized)
         let shape = RoundedRectangle(cornerRadius: Plate.corner, style: .continuous)
         let picture = CGSize(width: size.width - 2 * PanelMetrics.pictureInset,
                              height: size.height - PanelMetrics.pictureInset - metrics.captionHeight)
@@ -48,6 +48,7 @@ struct WindowTile: View {
         }
             .frame(width: size.width, height: size.height)
             .background(shape.fill(plateFill))
+            .overlay { if isCalling && !isFocused { RunningLight() } }
             .overlay { if isKeyboardSelected { shape.strokeBorder(.primary, lineWidth: 3) } }
             .anchorPreference(key: FocusedTile.self, value: .bounds) { isFocused ? $0 : nil }
             .animation(Motion.settle(reduceMotion), value: isCalling)
@@ -74,11 +75,10 @@ struct WindowTile: View {
 
     private var isDimmed: Bool { window.isMinimized && !isCalling && !isHovered }
     /// Text and symbols: the active tile's plate is drawn behind the tiles, see `Plate`.
-    private var ink: Color { isFocused ? .white : isCalling ? .black : .primary }
+    private var ink: Color { isFocused ? .white : .primary }
 
     private var plateFill: Color {
         if isFocused { return .clear }
-        if isCalling { return Plate.calling }
         if isHovered { return Plate.hovered(onBackground: settings.showBackground) }
         return settings.showBackground ? .clear : Plate.veil
     }
@@ -108,7 +108,7 @@ struct WindowTile: View {
                 Text(verbatim: title)
                     .font(.system(size: metrics.fontSize, weight: .semibold))
                     .foregroundStyle(ink)
-                    .lineLimit(metrics.isSmall && isCalling && edge.isVertical ? 2 : 1)
+                    .lineLimit(1)
                 if metrics.isSmall, let information {
                     Text(verbatim: information)
                         .font(.system(size: metrics.fontSize - 1, weight: .medium))
@@ -118,9 +118,12 @@ struct WindowTile: View {
             }
             .opacity(metrics.isSmall || settings.alwaysShowTitles || isHovered || isFocused || isCalling ? 1 : 0)
             Spacer(minLength: 0)
-            if isPlayingAudio { SoundBars(color: isFocused ? .white : isCalling ? .black : .labelColor).frame(width: 15, height: 13) }
+            if isPlayingAudio { SoundBars(color: isFocused ? .white : .labelColor).frame(width: 15, height: 13) }
             if let badge { BadgeView(text: badge) }
-            if isCalling { Bell() }
+            // Not by colour alone.
+            if isCalling && badge == nil {
+                Image(systemName: "bell.fill").font(.system(size: 12, weight: .bold)).foregroundStyle(ink)
+            }
         }
         .padding(.horizontal, 8)
         .opacity(isDimmed ? 0.8 : 1)
@@ -140,7 +143,7 @@ struct WindowTile: View {
 
     @ViewBuilder
     private func content(_ size: CGSize) -> some View {
-        if let image, !(window.isMinimized && !isCalling) {
+        if let image, !window.isMinimized {
             Image(nsImage: image)
                 .resizable()
                 .aspectRatio(contentMode: .fill)
@@ -327,27 +330,6 @@ struct AudioChip: View {
             .environment(\.colorScheme, .dark)
             .accessibilityLabel(Text("Playing audio"))
             .help("Playing audio")
-    }
-}
-
-/// Bell on a tile that calls for attention: rings a few times when the call starts, then rests.
-private struct Bell: View {
-    @State private var rings = 0
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        Image(systemName: "bell.fill")
-            .font(.system(size: 13, weight: .bold))
-            .foregroundStyle(.black)
-            .keyframeAnimator(initialValue: 0.0, trigger: rings) { bell, angle in
-                bell.rotationEffect(.degrees(angle), anchor: .top)
-            } keyframes: { _ in
-                KeyframeTrack {
-                    for swing in [22.0, -20, 16, -12, 8, -4] { SpringKeyframe(swing, duration: 0.14) }
-                    SpringKeyframe(0, duration: 0.3)
-                }
-            }
-            .onAppear { if !reduceMotion { rings += 1 } }
     }
 }
 

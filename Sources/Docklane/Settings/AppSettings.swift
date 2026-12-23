@@ -45,7 +45,7 @@ final class AppSettings {
     var hoverOpensWindow: Bool { didSet { store(hoverOpensWindow, "hoverOpensWindow") } }
     /// Previews follow their windows closely instead of every 30 seconds.
     var livePreviews: Bool { didSet { store(livePreviews, "livePreviews") } }
-    /// Tiles with news grow until the window is opened (see `Attention`).
+    /// Tiles with news stand out until the window is opened (see `Attention`).
     var callForAttention: Bool { didSet { store(callForAttention, "callForAttention") } }
     var showAudioIndicator: Bool { didSet { store(showAudioIndicator, "showAudioIndicator") } }
     var panelCurrentDesktopOnly: Bool { didSet { store(panelCurrentDesktopOnly, "panelCurrentDesktopOnly") } }

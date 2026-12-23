@@ -2992,70 +2992,6 @@
         }
       }
     },
-    "Enlarge previews that need attention": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "تكبير المعاينات التي تحتاج إلى انتباهك"
-          }
-        },
-        "bn": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "মনোযোগ দরকার এমন প্রিভিউ বড় করুন"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ampliar las vistas previas que requieren atención"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Agrandir les aperçus qui demandent votre attention"
-          }
-        },
-        "hi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "जिन प्रीव्यू पर ध्यान देना हो, उन्हें बड़ा करें"
-          }
-        },
-        "id": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Perbesar pratinjau yang perlu perhatian"
-          }
-        },
-        "pt": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ampliar as pré-visualizações que precisam de atenção"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Увеличивать превью, требующие внимания"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "İlgi bekleyen önizlemeleri büyüt"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "放大需要关注的预览"
-          }
-        }
-      }
-    },
     "Enter a layout name to save.": {
       "localizations": {
         "ar": {
@@ -3948,6 +3884,70 @@
           "stringUnit": {
             "state": "translated",
             "value": "隐藏面板，直到指针移到屏幕边缘"
+          }
+        }
+      }
+    },
+    "Highlight windows that need attention": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تمييز النوافذ التي تحتاج إلى انتباهك"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "যে উইন্ডোর মনোযোগ দরকার তা হাইলাইট করুন"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resaltar las ventanas que requieren atención"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mettre en évidence les fenêtres qui demandent votre attention"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "जिन विंडो पर ध्यान देना है उन्हें हाइलाइट करें"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sorot jendela yang perlu perhatian"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Destacar janelas que precisam de atenção"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выделять окна, требующие внимания"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "İlgi bekleyen pencereleri vurgula"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "突出显示需要注意的窗口"
           }
         }
       }

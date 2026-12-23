@@ -18,7 +18,7 @@ All notable changes to Docklane are listed here. The format follows
 - Hovering a tile brings the real window beside the panel, ready to use, and puts it back when the
   pointer leaves it; the keyboard stays with the app in use until you click. Minimized windows and
   windows on another desktop still show a picture. Can be turned off in Settings → Behavior
-- Tiles that call: a preview grows, on an orange plate with a bell, when its app gets something
+- Tiles that call: an orange light runs around a tile, then a thin line stays, when its app gets something
   unread or when a window that was busy for a while comes to rest, until you open it. Not during
   calls; can be turned off in Settings → Appearance
 

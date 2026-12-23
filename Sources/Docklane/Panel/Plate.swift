@@ -17,7 +17,10 @@ struct FocusedTile: PreferenceKey {
 /// another window becomes active it stretches over to that tile, its front end ahead of its back.
 struct Plate: View {
     static let corner: CGFloat = 13
-    static let calling = Color(red: 1, green: 0.62, blue: 0.04)
+    static let calling = Color(nsColor: NSColor(name: nil) { appearance in
+        appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+            ? NSColor(srgbRed: 1, green: 0.62, blue: 0.04, alpha: 1) : NSColor(srgbRed: 0.88, green: 0.42, blue: 0, alpha: 1)
+    })
     /// Ground for text over any wallpaper.
     static let veil = Color(nsColor: NSColor(name: nil) { appearance in
         appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
@@ -64,6 +67,57 @@ struct Plate: View {
             movesForward = (isVertical ? new.minY : new.minX) >= start
             target = new
         }
+    }
+}
+
+/// Edge of a tile that calls for attention: a light runs around it three times, then a thin line
+/// stays. With Reduce Motion there is only the line.
+struct RunningLight: View {
+    @State private var hasRun = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: Plate.corner, style: .continuous)
+                .strokeBorder(Plate.calling, lineWidth: 2.5)
+                .opacity(hasRun || reduceMotion ? 1 : 0)
+                .animation(.easeIn(duration: 0.7).delay(2), value: hasRun)
+            if !reduceMotion {
+                ZStack {
+                    ForEach([0.3, 0.2, 0.1], id: \.self) { length in
+                        Comet(head: hasRun ? 3 : 0, length: length)
+                            .stroke(Plate.calling.opacity(0.45), style: StrokeStyle(lineWidth: 4, lineCap: .round))
+                    }
+                    Comet(head: hasRun ? 3 : 0, length: 0.03)
+                        .stroke(.white, style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                }
+                .animation(.timingCurve(0.3, 0.1, 0.5, 1, duration: 3), value: hasRun)
+                .shadow(color: Plate.calling, radius: 5)
+                .opacity(hasRun ? 0 : 1)
+                .animation(.easeOut(duration: 0.5).delay(2.4), value: hasRun)
+            }
+        }
+        .allowsHitTesting(false)
+        .onAppear { hasRun = true }
+    }
+}
+
+/// A piece of the tile's edge that ends at `head`, counted in laps.
+private struct Comet: Shape {
+    var head: Double
+    let length: Double
+    var animatableData: Double {
+        get { head }
+        set { head = newValue }
+    }
+
+    func path(in rect: CGRect) -> Path {
+        let inset: CGFloat = 1.5
+        let edge = RoundedRectangle(cornerRadius: Plate.corner - inset, style: .continuous).path(in: rect.insetBy(dx: inset, dy: inset))
+        let end = head.truncatingRemainder(dividingBy: 1), start = end - length
+        var path = edge.trimmedPath(from: max(start, 0), to: end)
+        if start < 0 && head >= 1 { path.addPath(edge.trimmedPath(from: 1 + start, to: 1)) }
+        return path
     }
 }
 
