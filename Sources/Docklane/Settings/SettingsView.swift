@@ -79,6 +79,10 @@ private struct AppearanceSettings: View {
                     Text("Highlight windows that need attention")
                     Text("When an app gets something unread, or a busy window comes to rest. Not during calls.")
                 }
+                Toggle(isOn: $settings.showChanges) {
+                    Text("Show what changed when hovering")
+                    Text("Lights up the parts of a preview that are new since you last looked.")
+                }
                 Toggle("Always show window titles", isOn: $settings.alwaysShowTitles)
                 Toggle(isOn: $settings.labelOtherDesktops) {
                     Text("Show which desktop a window is on")

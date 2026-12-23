@@ -402,6 +402,49 @@ final class CaptureGeometryTests: XCTestCase {
     }
 }
 
+final class PictureChangesTests: XCTestCase {
+    /// Uneven "text" that looks the same only at its own height. `line`: which text a row shows.
+    private func page(aspect: CGFloat = 1.5, line: (Int) -> Int, edit: (Int, Int) -> UInt8? = { _, _ in nil }) -> PictureGrid {
+        var pixels: [UInt8] = []
+        for row in 0..<PictureGrid.rows {
+            for column in 0..<PictureGrid.columns {
+                var noise = UInt64(line(row) * PictureGrid.columns + column) &* 0x9E37_79B9_7F4A_7C15
+                noise = (noise ^ (noise >> 30)) &* 0xBF58_476D_1CE4_E5B9
+                pixels.append(edit(column, row) ?? UInt8(noise >> 56))
+            }
+        }
+        return PictureGrid(pixels: pixels, aspect: aspect)
+    }
+
+    func testOnlyTheNewPartIsFound() {
+        let old = page(line: { $0 })
+        XCTAssertEqual(PictureChanges.areas(from: old, to: old), [])
+        let new = page(line: { $0 }, edit: { column, row in (24..<36).contains(column) && (96..<120).contains(row) ? 255 : nil })
+        let areas = PictureChanges.areas(from: old, to: new)
+        XCTAssertEqual(areas.count, 1)
+        XCTAssertEqual(areas[0].minX, 0.5, accuracy: 0.001)
+        XCTAssertEqual(areas[0].minY, 0.5, accuracy: 0.001)
+        XCTAssertEqual(areas[0].width, 0.25, accuracy: 0.001)
+        XCTAssertEqual(areas[0].height, 0.125, accuracy: 0.001)
+    }
+
+    func testScrolledContentIsNotNew() {
+        // 24 rows of new text at the bottom pushed the rest up.
+        let areas = PictureChanges.areas(from: page(line: { $0 }), to: page(line: { $0 + 24 }))
+        XCTAssertEqual(areas.count, 1)
+        XCTAssertEqual(areas.first?.minY ?? 0, 0.875, accuracy: 0.001)
+        XCTAssertEqual(areas.first?.maxY ?? 0, 1, accuracy: 0.001)
+    }
+
+    func testNothingToPointAt() {
+        let old = page(line: { $0 })
+        XCTAssertEqual(PictureChanges.areas(from: old, to: page(line: { $0 + 500 })), [], "all of it is new")
+        XCTAssertEqual(PictureChanges.areas(from: old, to: page(aspect: 1, line: { $0 + 12 })), [], "resized")
+        let cursor = page(line: { $0 }, edit: { $0 == 5 && $1 == 5 ? 255 : nil })
+        XCTAssertEqual(PictureChanges.areas(from: old, to: cursor), [], "a blinking cursor")
+    }
+}
+
 final class AttentionTests: XCTestCase {
     private let start = Date(timeIntervalSinceReferenceDate: 0)
 
