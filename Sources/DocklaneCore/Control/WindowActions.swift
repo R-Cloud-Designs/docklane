@@ -117,6 +117,33 @@ public enum WindowActions {
         }
     }
 
+    /// Slides the window to `frame` (its own size) instead of jumping there.
+    public static func glide(_ window: DockWindow, to frame: CGRect, seconds: Double) async {
+        func isAt(_ point: CGPoint) -> Bool {
+            let now = liveCocoaFrame(of: window).origin
+            return abs(now.x - point.x) < 2 && abs(now.y - point.y) < 2
+        }
+        let start = liveCocoaFrame(of: window).origin, began = Date()
+        while true {
+            let time = seconds > 0 ? Date().timeIntervalSince(began) / seconds : 1
+            guard time < 1 else { break }
+            let left = pow(1 - time, 3)
+            let step = CGPoint(x: frame.minX + (start.x - frame.minX) * left, y: frame.minY + (start.y - frame.minY) * left)
+            move(window, to: step, height: frame.height)
+            // Chromium slides its window by itself and loses its way when told every step.
+            guard isAt(step) else { break }
+            try? await Task.sleep(for: .milliseconds(8))
+        }
+        move(window, to: frame.origin, height: frame.height)
+        for look in 1...60 {
+            let now = liveCocoaFrame(of: window)
+            if isAt(frame.origin), abs(now.width - frame.width) < 1, abs(now.height - frame.height) < 1 { return }
+            // Still not right after its own slide: a slide that was cut short can leave a wrong size.
+            if look % 20 == 0 { fill(window, frame: frame) }
+            try? await Task.sleep(for: .milliseconds(20))
+        }
+    }
+
     /// The window's frame in Cocoa coordinates (WindowServer bounds are top-left based).
     public static func cocoaFrame(of window: DockWindow) -> CGRect {
         let mainHeight = NSScreen.screens.first?.frame.height ?? 0

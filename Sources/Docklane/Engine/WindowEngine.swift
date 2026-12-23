@@ -404,6 +404,7 @@ final class WindowEngine {
 
     func looked(at window: DockWindow) {
         seenGrids[window.id] = grids[window.id]
+        justSeen.insert(window.id)
     }
 
     // MARK: - Badges

@@ -59,13 +59,22 @@ struct WindowTile: View {
             .animation(Motion.quick(reduceMotion), value: isHovered)
             .animation(Motion.quick(reduceMotion), value: isFocused)
             .contentShape(Rectangle())
-            .onHover { hovering in
-                isHovered = hovering
-                // Passing over a tile is not looking at it.
-                if !hovering && Date().timeIntervalSince(hoverStart) > 1 { WindowEngine.shared.looked(at: window) }
-                hoverStart = hovering ? Date() : .distantFuture
-                changes = hovering && !metrics.isSmall ? WindowEngine.shared.changedAreas(window) : []
-                if hovering { PeekController.shared.hoverBegan(window) } else { PeekController.shared.hoverEnded(window) }
+            .onContinuousHover { phase in
+                guard case .active(let point) = phase else {
+                    isHovered = false
+                    // Passing over a tile is not looking at it.
+                    if Date().timeIntervalSince(hoverStart) > 1 { WindowEngine.shared.looked(at: window) }
+                    hoverStart = .distantFuture
+                    changes = []
+                    return PeekController.shared.hoverEnded(window)
+                }
+                guard !isHovered else { return }
+                isHovered = true
+                hoverStart = Date()
+                changes = metrics.isSmall ? [] : WindowEngine.shared.changedAreas(window)
+                let mouse = NSEvent.mouseLocation
+                PeekController.shared.hoverBegan(window, tile: CGRect(x: mouse.x - point.x, y: mouse.y + point.y - size.height,
+                                                                      width: size.width, height: size.height))
             }
             .onTapGesture(perform: activate)
             .contextMenu { menu }
@@ -183,7 +192,7 @@ struct WindowTile: View {
         let minimizes = settings.minimizeOnFrontClick && isFocused && !window.isMinimized
         if !minimizes { WindowFocuser.focus(window) }
         Task {
-            await WindowLoan.shared.end(keepInFront: true)
+            await WindowLoan.shared.end(keepInFront: window.id)
             if minimizes { WindowActions.minimize(window) }
         }
     }

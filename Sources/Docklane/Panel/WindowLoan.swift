@@ -4,6 +4,9 @@ import DocklaneCore
 /// Hovering a tile borrows its window: the real one comes forward beside the panel, ready to
 /// use, and goes back when the pointer leaves it. The keyboard stays with the app in use until
 /// the user clicks into the window.
+///
+/// The pointer only says which window it wants (`wanted`). One worker brings the screen there and
+/// looks at the latest wish after every step, so a change of mind never waits in a queue.
 @MainActor
 final class WindowLoan {
     static let shared = WindowLoan()
@@ -11,27 +14,40 @@ final class WindowLoan {
     private struct Loan {
         let window: DockWindow
         let home: CGRect
+        /// Null once the window is on its way home.
         var place: CGRect
+        var arrival = Date.distantFuture
+        /// Chromium slides to its place, and some apps limit where their windows go: until then a
+        /// different place is not the user's doing.
+        var isSettling: Bool { Date().timeIntervalSince(arrival) < 0.5 }
         /// Where the picture flies from and back to.
         let tile: CGRect
+        let screen: NSScreen
         /// The window in use when the loan began.
-        let owner: DockWindow?
+        var owner: DockWindow?
         /// Windows that covered this one, back to front.
-        let above: [DockWindow]
+        var above: [DockWindow] = []
     }
 
+    private var wanted: (window: DockWindow, tile: CGRect?)?
+    private var chosen: WindowNumber?
+    private var worker: Task<Void, Never>?
     private var loan: Loan?
     private var watcher: Timer?
     private var ticksOutside = 0
-    private var isBusy = false
+    private var endedAt = Date.distantPast
+    /// The window that went back last: it may still be sliding.
+    private var lastHome: (window: WindowNumber, frame: CGRect)?
     private let capturer = WindowCapturer()
     private let flight = PictureFlight()
+    private let changes = ChangeOverlay()
 
     /// Docklane is passing the keyboard back and forth: focus changes are not the user's.
     private(set) var isHandingOver = false
     private var settling: Task<Void, Never>?
 
-    var isOut: Bool { loan != nil }
+    /// A window is out or was a moment ago: the next one needs no long wait.
+    var isWarm: Bool { wanted != nil || worker != nil || Date().timeIntervalSince(endedAt) < 0.5 }
 
     private init() {}
 
@@ -41,58 +57,134 @@ final class WindowLoan {
             && !window.isAppWithoutWindows && !AppSettings.shared.isPrivate(window.bundleID)
     }
 
-    // MARK: - Begin
+    /// Where a borrowed window belongs, for everything that remembers or arranges windows.
+    func home(of window: WindowNumber) -> CGRect? { loan?.window.id == window ? loan?.home : nil }
 
-    func begin(_ window: DockWindow) async {
-        let engine = WindowEngine.shared
-        // The window before this one may still be on its way back.
-        while isBusy { try? await Task.sleep(for: .milliseconds(20)) }
-        guard loan?.window.id != window.id, engine.focusedWindow != window.id else { return }
-        if loan != nil { await end() }
+    // MARK: - Wishes
+
+    /// `tile`: the tile on the screen (Cocoa coordinates).
+    func begin(_ window: DockWindow, from tile: CGRect? = nil) {
+        guard WindowEngine.shared.focusedWindow != window.id else { return }
+        wanted = (window, tile)
+        chosen = nil
+        work()
+    }
+
+    /// Puts the window back. One the user moved or resized stays: it is theirs now.
+    /// `keepInFront`: the window the user chose (clicked its tile).
+    func end(keepInFront: WindowNumber? = nil) async {
+        wanted = nil
+        chosen = keepInFront
+        work()
+        await worker?.value
+    }
+
+    /// Docklane quits: put the window back at once.
+    func endNow() {
+        watcher?.invalidate()
+        guard let loan, loan.place.isNull || loan.isSettling || Self.same(WindowActions.liveCocoaFrame(of: loan.window), loan.place) else { return }
+        WindowActions.move(loan.window, to: loan.home.origin, height: loan.home.height)
+    }
+
+    private func work() {
+        guard worker == nil else { return }
+        worker = Task {
+            while wanted?.window.id != loan?.window.id {
+                // The next one takes off while the last one is still on its way back.
+                var next: Loan?
+                if let wanted { next = await takeOff(wanted.window, from: wanted.tile) }
+                var owner: DockWindow?
+                if loan != nil { owner = await giveBack() }
+                if var next {
+                    next.owner = owner ?? Self.windowInUse()
+                    await arrive(next)
+                }
+            }
+            worker = nil
+        }
+    }
+
+    // MARK: - Out
+
+    /// Sends the picture on its way; the window itself has not moved yet.
+    private func takeOff(_ window: DockWindow, from tile: CGRect?) async -> Loan? {
         let pointer = NSEvent.mouseLocation
-        guard loan == nil, !isBusy, PeekController.shared.hovered == window.id,
-              let screen = NSScreen.screens.first(where: { $0.frame.contains(pointer) }),
-              let panel = PanelController.shared.panelFrame(on: screen) else { return }
-        isBusy = true
-        defer { isBusy = false }
-
-        let home = WindowActions.liveCocoaFrame(of: window)
-        let edge = AppSettings.shared.edge
-        let place = CGRect(origin: PanelLayout.originBeside(panel, size: home.size, pointer: pointer, edge: edge,
+        guard let screen = NSScreen.screens.first(where: { $0.frame.contains(pointer) }),
+              let panel = PanelController.shared.panelFrame(on: screen) else {
+            wanted = nil
+            return nil
+        }
+        var home = WindowActions.liveCocoaFrame(of: window)
+        if let lastHome, lastHome.window == window.id, Date().timeIntervalSince(endedAt) < 0.5 { home = lastHome.frame }
+        let place = CGRect(origin: PanelLayout.originBeside(panel, size: home.size, pointer: pointer, edge: AppSettings.shared.edge,
                                                             visibleFrame: screen.visibleFrame), size: home.size)
-        let metrics = AppSettings.shared.metrics
-        let start = metrics.isSmall ? CGSize(width: metrics.iconSize, height: metrics.iconSize)
-            : metrics.tileSize(imageSize: home.size, edge: edge)
-        let center = edge.isVertical ? CGPoint(x: panel.midX, y: pointer.y) : CGPoint(x: pointer.x, y: panel.midY)
-        let tile = CGRect(x: center.x - start.width / 2, y: center.y - start.height / 2, width: start.width, height: start.height)
+        let start = tile ?? CGRect(x: pointer.x - 40, y: pointer.y - 15, width: 80, height: 30)
+        // Reduce Motion: the picture fades in and out where the window goes.
+        let calm = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        let next = Loan(window: window, home: home, place: place, tile: calm ? place : start, screen: screen)
+        if let picture = await picture(of: next) {
+            flight.show(picture, of: window.id, at: next.tile, on: screen, isNext: true)
+            flight.fly(window.id, to: place)
+        }
+        return next
+    }
 
-        let order = WindowCatalog.frontToBack(engine.windows)
-        let inFront = order.prefix { $0.id != window.id }.filter { $0.isOnScreen && $0.bounds.intersects(window.bounds) }
-        let owner = Self.windowInUse(engine)
-        let loan = Loan(window: window, home: home, place: place, tile: tile, owner: owner,
-                        above: inFront.filter { $0.id != owner?.id }.reversed())
-        self.loan = loan
+    /// Swaps the picture for the window, unless the user changed their mind on the way.
+    private func arrive(_ next: Loan) async {
+        let window = next.window
+        var lastInside = Date()
+        while flight.isInTheAir(window.id) {
+            if PeekController.shared.hovered == window.id || next.place.insetBy(dx: -14, dy: -14).contains(NSEvent.mouseLocation) {
+                lastInside = Date()
+            } else if wanted?.window.id == window.id, Date().timeIntervalSince(lastInside) > 0.12 {
+                wanted = nil
+            }
+            guard wanted?.window.id == window.id else { return turnBack(next) }
+            try? await Task.sleep(for: .milliseconds(8))
+        }
+        guard wanted?.window.id == window.id else { return turnBack(next) }
 
-        let picture = await picture(of: window, size: place.size, scale: screen.backingScaleFactor)
-        if let picture { await flight.fly(picture, from: tile, to: place) }
-
+        var next = next
+        let onScreen = Self.windowsOnScreen(), engine = WindowEngine.shared
+        if let index = onScreen.firstIndex(where: { $0.id == window.id }) {
+            next.above = onScreen[..<index].filter { $0.layer == 0 && $0.id != next.owner?.id && $0.frame.intersects(onScreen[index].frame) }
+                .compactMap { cover in engine.windows.first { $0.id == cover.id } }.reversed()
+        }
+        loan = next
         settling?.cancel()
         isHandingOver = true
-        WindowActions.move(window, to: place.origin, height: place.height)
-        // Its own task: the hover that asked for this may be cancelled half-way.
-        await Task { await WindowFocuser.lift(window, keyboardStaysWith: owner) }.value
-        // Some apps limit where their windows go: that is its place then, not the user's doing.
-        let actual = WindowActions.liveCocoaFrame(of: window)
-        if !Self.same(actual, home) { self.loan?.place = actual }
-        flight.land()
+        WindowActions.move(window, to: next.place.origin, height: next.place.height)
+        await WindowFocuser.lift(window, keyboardStaysWith: next.owner)
+        loan?.arrival = Date()
+        flight.land(window.id)
         handedOver()
         ticksOutside = 0
         watch()
+        showChanges(in: window)
+    }
+
+    /// Lights up what is new, once the window has come to its place (Chromium slides there).
+    private func showChanges(in window: DockWindow) {
+        let areas = WindowEngine.shared.changedAreas(window)
+        guard !areas.isEmpty else { return }
+        Task {
+            try? await Task.sleep(for: .milliseconds(250))
+            guard loan?.window.id == window.id, worker == nil else { return }
+            changes.show(areas, over: WindowActions.liveCocoaFrame(of: window))
+        }
+    }
+
+    private func turnBack(_ next: Loan) {
+        let toWindow = chosen == next.window.id && next.tile != next.place
+        flight.fly(next.window.id, to: toWindow ? next.home : next.tile)
+        flight.land(next.window.id, after: 0.13)
+        endedAt = Date()
     }
 
     /// The window that has the keyboard, or a stand-in for an app in front without one.
-    private static func windowInUse(_ engine: WindowEngine) -> DockWindow? {
+    private static func windowInUse() -> DockWindow? {
         guard let app = NSWorkspace.shared.frontmostApplication, app.processIdentifier != getpid() else { return nil }
+        let engine = WindowEngine.shared
         if let window = engine.windows.first(where: { $0.id == engine.focusedWindow }), window.pid == app.processIdentifier {
             return window
         }
@@ -112,20 +204,18 @@ final class WindowLoan {
     }
 
     private func look() {
-        guard let loan, !isBusy else { return }
-        let onScreen = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
-        let mine = onScreen.compactMap { entry -> (id: WindowNumber, layer: Int, frame: CGRect)? in
-            guard entry[kCGWindowOwnerPID as String] as? pid_t == loan.window.pid,
-                  let id = entry[kCGWindowNumber as String] as? WindowNumber, let layer = entry[kCGWindowLayer as String] as? Int,
-                  let bounds = entry[kCGWindowBounds as String] as? NSDictionary,
-                  let frame = CGRect(dictionaryRepresentation: bounds) else { return nil }
-            return (id, layer, frame)
+        guard let loan, worker == nil else { return }
+        let mine = Self.windowsOnScreen().filter { $0.pid == loan.window.pid }
+        guard let current = mine.first(where: { $0.id == loan.window.id }) else {  // closed or minimized
+            watcher?.invalidate()
+            changes.hide()
+            self.loan = nil
+            wanted = nil
+            return
         }
-        guard let current = mine.first(where: { $0.id == loan.window.id }) else { return forget() }  // closed or minimized
-
-        let height = NSScreen.screens.first?.frame.height ?? 0
+        if loan.isSettling, NSEvent.pressedMouseButtons == 0 { self.loan?.place = WindowActions.liveCocoaFrame(of: loan.window) }
         let mouse = NSEvent.mouseLocation
-        let pointer = CGPoint(x: mouse.x, y: height - mouse.y)
+        let pointer = CGPoint(x: mouse.x, y: (NSScreen.screens.first?.frame.height ?? 0) - mouse.y)
         let isInside = NSEvent.pressedMouseButtons != 0
             || PeekController.shared.hovered == loan.window.id
             || current.frame.insetBy(dx: -14, dy: -14).contains(pointer)
@@ -134,57 +224,69 @@ final class WindowLoan {
         if ticksOutside >= 3 { Task { await end() } }
     }
 
-    // MARK: - End
+    /// Front to back, in window server coordinates (top-left).
+    private static func windowsOnScreen() -> [(id: WindowNumber, pid: pid_t, layer: Int, frame: CGRect)] {
+        let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+        return list.compactMap { entry in
+            guard let id = entry[kCGWindowNumber as String] as? WindowNumber, let pid = entry[kCGWindowOwnerPID as String] as? pid_t,
+                  let layer = entry[kCGWindowLayer as String] as? Int, let bounds = entry[kCGWindowBounds as String] as? NSDictionary,
+                  let frame = CGRect(dictionaryRepresentation: bounds) else { return nil }
+            return (id, pid, layer, frame)
+        }
+    }
 
-    /// Puts the window back. One the user moved or resized stays: it is theirs now.
-    /// `keepInFront`: the user chose it (clicked its tile).
-    func end(keepInFront: Bool = false) async {
-        guard let loan, !isBusy else { return }
-        isBusy = true
-        defer { isBusy = false }
+    // MARK: - Back
+
+    /// Returns the window that has the keyboard again, for the next loan.
+    private func giveBack() async -> DockWindow? {
+        guard let loan else { return nil }
         watcher?.invalidate()
-
+        changes.hide()
         let window = loan.window
-        let wasMoved = !Self.same(WindowActions.liveCocoaFrame(of: window), loan.place)
-        // Something else in use than at the start (this window after a click, or another one):
-        // that choice stands.
-        let focused = WindowEngine.shared.focusedWindow
-        let focusUnchanged = focused == loan.owner?.id || (loan.owner?.id == 0 && focused != window.id)
-        let goesBehind = !keepInFront && focusUnchanged
-
-        var picture: CGImage?
-        if !wasMoved && goesBehind {
-            picture = await self.picture(of: window, size: loan.place.size, scale: 2)
-            if let picture { flight.show(picture, at: loan.place) }
-        }
+        let focused = AccessibilityInspector.focusedWindowNumber() ?? WindowEngine.shared.focusedWindow
+        let isInUse = chosen == window.id || focused == window.id
+        let wasMoved = !loan.isSettling && !Self.same(WindowActions.liveCocoaFrame(of: window), loan.place)
+        lastHome = wasMoved ? nil : (window.id, loan.home)
         settling?.cancel()
-        isHandingOver = goesBehind
-        if goesBehind, let owner = loan.owner { await WindowFocuser.handBack(to: owner) }
-        if !wasMoved { WindowActions.move(window, to: loan.home.origin, height: loan.home.height) }
-        // The owner again at the end: another window of its app may have been raised over it.
-        let covering = loan.above + [loan.owner].compactMap { $0 }.filter { $0.id != 0 }
-        let restacking = Task { if goesBehind { await WindowFocuser.stack(covering, on: window) } }
-        if let picture {
-            await flight.fly(picture, from: loan.place, to: loan.tile)
-            flight.land()
+        isHandingOver = !isInUse
+        var owner: DockWindow?
+
+        if isInUse {
+            if !wasMoved {
+                self.loan?.place = .null
+                let calm = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+                await WindowActions.glide(window, to: loan.home, seconds: calm ? 0 : 0.22)
+            }
+        } else {
+            let picture = wasMoved ? nil : await picture(of: loan)
+            if let picture {
+                flight.show(picture, of: window.id, at: loan.place, on: loan.screen, isNext: false)
+                // Until it is on the screen: the window may only leave from behind it.
+                try? await Task.sleep(for: .milliseconds(34))
+            }
+            // Another window in use than at the start: the user's choice stands.
+            if let old = loan.owner, old.id == 0 || old.id == focused {
+                owner = old
+                await WindowFocuser.handBack(to: old)
+            }
+            if !wasMoved {
+                self.loan?.place = .null
+                WindowActions.move(window, to: loan.home.origin, height: loan.home.height)
+            }
+            if picture != nil {
+                flight.fly(window.id, to: loan.tile)
+                flight.land(window.id, after: 0.13)
+            }
+            // The owner again at the end: another window of its app may have been raised over it.
+            let user = NSWorkspace.shared.frontmostApplication?.processIdentifier
+            let covering = (loan.above + [loan.owner].compactMap { $0 }).filter { $0.id != 0 && (owner != nil || $0.pid != user) }
+            if chosen != window.id { await WindowFocuser.stack(covering, on: window) }
         }
-        await restacking.value
         handedOver()
+        if Date().timeIntervalSince(loan.arrival) > 1 { WindowEngine.shared.looked(at: window) }
+        endedAt = Date()
         self.loan = nil
-    }
-
-    /// Docklane quits: put the window back at once.
-    func endNow() {
-        guard let loan else { return }
-        if Self.same(WindowActions.liveCocoaFrame(of: loan.window), loan.place) {
-            WindowActions.move(loan.window, to: loan.home.origin, height: loan.home.height)
-        }
-        forget()
-    }
-
-    private func forget() {
-        watcher?.invalidate()
-        loan = nil
+        return owner
     }
 
     /// Activation notices arrive a moment later; then look at the focus again.
@@ -201,66 +303,123 @@ final class WindowLoan {
         abs(a.minX - b.minX) < 2 && abs(a.minY - b.minY) < 2 && abs(a.width - b.width) < 2 && abs(a.height - b.height) < 2
     }
 
-    /// nil with Reduce Motion: nothing flies then.
-    private func picture(of window: DockWindow, size: CGSize, scale: CGFloat) async -> CGImage? {
-        guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return nil }
-        return await capturer.capture(window, within: CGSize(width: size.width * scale, height: size.height * scale))?.cgImage
+    private func picture(of loan: Loan) async -> CGImage? {
+        let scale = loan.screen.backingScaleFactor
+        return await capturer.capture(loan.window, within: CGSize(width: loan.home.width * scale, height: loan.home.height * scale))?.cgImage
     }
 }
 
-/// A picture of the window that grows out of its tile, and shrinks back into it.
+/// Pictures of windows that unroll out of their tiles and roll back into them, over everything.
 @MainActor
 private final class PictureFlight {
-    private lazy var panel = Self.makePanel()
-    private let layer = CALayer()
-
-    /// Returns when the picture has all but arrived.
-    func fly(_ picture: CGImage, from start: CGRect, to end: CGRect) async {
-        let area = start.union(end).insetBy(dx: -40, dy: -40)
-        place(picture, at: start, in: area)
-        CATransaction.flush()
-
-        let spring = CASpringAnimation(perceptualDuration: 0.26, bounce: 0.08)
-        let target = end.offsetBy(dx: -area.minX, dy: -area.minY)
-        let group = CAAnimationGroup()
-        let position = spring.copy() as! CASpringAnimation, bounds = spring.copy() as! CASpringAnimation
-        position.keyPath = "position"
-        position.fromValue = layer.position
-        bounds.keyPath = "bounds"
-        bounds.fromValue = layer.bounds
-        group.animations = [position, bounds]
-        group.duration = spring.settlingDuration
-        without { layer.frame = target }
-        layer.add(group, forKey: "flight")
-        try? await Task.sleep(for: .milliseconds(230))
+    /// The window's shadow around its picture, which shows as much of its top as fits.
+    private final class Picture {
+        let shadow = CALayer(), clip = CALayer(), image = CALayer()
+        var shape: CGFloat = 1
+        var arrival = Date()
+        var landing: Task<Void, Never>?
     }
 
-    func show(_ picture: CGImage, at frame: CGRect) { place(picture, at: frame, in: frame.insetBy(dx: -40, dy: -40)) }
+    private lazy var panel = Self.makePanel()
+    private var pictures: [WindowNumber: Picture] = [:]
 
-    private func place(_ picture: CGImage, at frame: CGRect, in area: CGRect) {
-        without {
-            layer.removeAllAnimations()
-            layer.contents = picture
-            layer.frame = frame.offsetBy(dx: -area.minX, dy: -area.minY)
-            panel.setFrame(area, display: true)
+    /// Until the picture has all but arrived.
+    func isInTheAir(_ window: WindowNumber) -> Bool { pictures[window].map { $0.arrival > Date() } ?? false }
+
+    /// Puts a picture at `frame`; one that is still in the air stays where it is.
+    func show(_ image: CGImage, of window: WindowNumber, at frame: CGRect, on screen: NSScreen, isNext: Bool) {
+        if panel.frame != screen.frame {
+            pictures.values.forEach { $0.shadow.removeFromSuperlayer() }
+            pictures = [:]
+            panel.setFrame(screen.frame, display: false)
         }
-        if layer.superlayer == nil { panel.contentView?.layer?.addSublayer(layer) }
-        layer.masksToBounds = true
-        layer.cornerRadius = 10
-        layer.cornerCurve = .continuous
-        panel.alphaValue = 1
+        let known = pictures[window]
+        let picture = known ?? Picture()
+        picture.landing?.cancel()
+        picture.shape = CGFloat(image.height) / CGFloat(image.width)
+        without {
+            picture.image.contents = image
+            picture.shadow.zPosition = isNext ? 1 : 0
+            picture.shadow.removeAnimation(forKey: "fade")
+        }
+        if known == nil {
+            pictures[window] = picture
+            without { build(picture) }
+            place(picture, at: frame, isAnimated: false)
+            if isNext { fade(picture, from: 0, to: 1, duration: 0.08) }
+        }
         panel.orderFrontRegardless()
+        CATransaction.flush()
+    }
+
+    func fly(_ window: WindowNumber, to frame: CGRect) {
+        guard let picture = pictures[window] else { return }
+        place(picture, at: frame, isAnimated: true)
+        picture.arrival = Date().addingTimeInterval(0.23)
     }
 
     /// Fades the picture out over what is behind it.
-    func land() {
-        guard panel.isVisible else { return }
-        NSAnimationContext.runAnimationGroup { context in
-            context.duration = 0.1
-            panel.animator().alphaValue = 0
-        } completionHandler: { [panel] in
-            MainActor.assumeIsolated { if panel.alphaValue == 0 { panel.orderOut(nil) } }
+    func land(_ window: WindowNumber, after delay: Double = 0) {
+        guard let picture = pictures[window] else { return }
+        fade(picture, from: 1, to: 0, duration: 0.1, delay: delay)
+        picture.landing = Task {
+            try? await Task.sleep(for: .seconds(delay + 0.1))
+            guard !Task.isCancelled else { return }
+            picture.shadow.removeFromSuperlayer()
+            pictures[window] = nil
+            if pictures.isEmpty { panel.orderOut(nil) }
         }
+    }
+
+    private func build(_ picture: Picture) {
+        picture.shadow.shadowOpacity = 0.35
+        picture.shadow.shadowRadius = 20
+        picture.shadow.shadowOffset = CGSize(width: 0, height: -10)
+        picture.clip.masksToBounds = true
+        picture.clip.cornerRadius = 10
+        picture.clip.cornerCurve = .continuous
+        picture.clip.addSublayer(picture.image)
+        picture.shadow.addSublayer(picture.clip)
+        panel.contentView?.layer?.addSublayer(picture.shadow)
+    }
+
+    private func place(_ picture: Picture, at frame: CGRect, isAnimated: Bool) {
+        let height = frame.width * picture.shape
+        move(picture.shadow, to: frame.offsetBy(dx: -panel.frame.minX, dy: -panel.frame.minY), isAnimated)
+        move(picture.clip, to: CGRect(origin: .zero, size: frame.size), isAnimated)
+        move(picture.image, to: CGRect(x: 0, y: frame.height - height, width: frame.width, height: height), isAnimated)
+    }
+
+    /// Added on top of the motion that is still going on, so a picture that turns round slows
+    /// down first instead of jerking.
+    private func move(_ layer: CALayer, to frame: CGRect, _ isAnimated: Bool) {
+        let position = layer.position, size = layer.bounds.size
+        without { layer.frame = frame }
+        guard isAnimated else { return }
+        let way = CGPoint(x: position.x - layer.position.x, y: position.y - layer.position.y)
+        // Width and height apart: Core Animation drops the minus sign of a whole rectangle.
+        for (key, from, to) in [("position", NSValue(point: way), NSValue(point: .zero)),
+                                ("bounds.size.width", (size.width - layer.bounds.width) as NSNumber, 0 as NSNumber),
+                                ("bounds.size.height", (size.height - layer.bounds.height) as NSNumber, 0 as NSNumber)] {
+            let spring = CASpringAnimation(perceptualDuration: 0.26, bounce: 0.08)
+            spring.keyPath = key
+            spring.isAdditive = true
+            spring.fromValue = from
+            spring.toValue = to
+            spring.duration = spring.settlingDuration
+            layer.add(spring, forKey: nil)
+        }
+    }
+
+    private func fade(_ picture: Picture, from: Float, to: Float, duration: Double, delay: Double = 0) {
+        let fade = CABasicAnimation(keyPath: "opacity")
+        fade.fromValue = from
+        fade.toValue = to
+        fade.beginTime = CACurrentMediaTime() + delay
+        fade.duration = duration
+        fade.fillMode = .both
+        fade.isRemovedOnCompletion = false
+        picture.shadow.add(fade, forKey: "fade")
     }
 
     private func without(_ change: () -> Void) {

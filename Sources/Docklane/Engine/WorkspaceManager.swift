@@ -181,7 +181,7 @@ final class WorkspaceManager {
         return WindowEngine.shared.windows
             .filter { !$0.isMinimized && !$0.bundleID.isEmpty }
             .map { window in
-                let frame = WindowActions.cocoaFrame(of: window)
+                let frame = WindowLoan.shared.home(of: window.id) ?? WindowActions.cocoaFrame(of: window)
                 let display = WindowLayoutMath.display(for: frame, among: displays)
                 return SavedWindow(bundleID: window.bundleID, appName: window.appName, title: window.title,
                                    frame: frame, display: display?.id,
