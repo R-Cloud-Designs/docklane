@@ -58,8 +58,7 @@ final class PeekController {
         })
     }
 
-    /// `tile`: the tile on the screen (Cocoa coordinates).
-    func hoverBegan(_ window: DockWindow, tile: CGRect? = nil) {
+    func hoverBegan(_ window: DockWindow) {
         guard AppSettings.shared.peekEnabled else { return }
         watchContextMenus()
         guard !menuIsOpen else { return }
@@ -73,7 +72,7 @@ final class PeekController {
             guard !Task.isCancelled, self?.hovered == window.id, self?.menuIsOpen == false else { return }
             if WindowLoan.canLend(window) {
                 self?.hidePreview()
-                WindowLoan.shared.begin(window, from: tile)
+                WindowLoan.shared.begin(window)
             } else {
                 Task { await WindowLoan.shared.end() }
                 await self?.show(window)
@@ -106,10 +105,26 @@ final class PeekController {
     }
 
     private func hidePreview() {
-        refresher?.cancel()
-        panel?.orderOut(nil)
-        model.window = nil
-        model.image = nil
+        guard let panel, let refresher else { return }
+        refresher.cancel()
+        self.refresher = nil
+        fade(panel, to: 0) { [weak self] in
+            // Open again by now: it stays.
+            guard let self, self.refresher == nil else { return }
+            panel.orderOut(nil)
+            model.window = nil
+            model.image = nil
+        }
+    }
+
+    private func fade(_ panel: NSPanel, to alpha: CGFloat, then: @escaping @MainActor () -> Void = {}) {
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = alpha > 0 ? 0.18 : 0.14
+            context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            panel.animator().alphaValue = alpha
+        } completionHandler: {
+            MainActor.assumeIsolated(then)
+        }
     }
 
     private func show(_ window: DockWindow) async {
@@ -119,7 +134,9 @@ final class PeekController {
         self.panel = panel
         // Sized from the window (points), so a small window isn't blown up to its pixel size.
         position(panel, imageSize: window.bounds.size)
+        if !panel.isVisible { panel.alphaValue = 0 }
         panel.orderFrontRegardless()
+        fade(panel, to: 1)
 
         // Captured only as large as the preview shows it, and redrawn only when the window's
         // content changed: a still window costs one small capture a second, nothing else.

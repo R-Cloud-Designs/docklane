@@ -100,11 +100,13 @@ public enum WindowActions {
         let mainHeight = NSScreen.screens.first?.frame.height ?? 0
         var origin = CGPoint(x: frame.minX, y: mainHeight - frame.maxY)
         var size = frame.size
-        if let value = AXValueCreate(.cgPoint, &origin) {
-            AXUIElementSetAttributeValue(element, kAXPositionAttribute as CFString, value)
-        }
-        if let value = AXValueCreate(.cgSize, &size) {
-            AXUIElementSetAttributeValue(element, kAXSizeAttribute as CFString, value)
+        atOnce(window.pid) {
+            if let value = AXValueCreate(.cgPoint, &origin) {
+                AXUIElementSetAttributeValue(element, kAXPositionAttribute as CFString, value)
+            }
+            if let value = AXValueCreate(.cgSize, &size) {
+                AXUIElementSetAttributeValue(element, kAXSizeAttribute as CFString, value)
+            }
         }
     }
 
@@ -112,36 +114,21 @@ public enum WindowActions {
     public static func move(_ window: DockWindow, to origin: CGPoint, height: CGFloat) {
         guard let element = AccessibilityInspector.element(for: window.id, pid: window.pid) else { return }
         var point = CGPoint(x: origin.x, y: (NSScreen.screens.first?.frame.height ?? 0) - origin.y - height)
-        if let value = AXValueCreate(.cgPoint, &point) {
-            AXUIElementSetAttributeValue(element, kAXPositionAttribute as CFString, value)
+        atOnce(window.pid) {
+            if let value = AXValueCreate(.cgPoint, &point) {
+                AXUIElementSetAttributeValue(element, kAXPositionAttribute as CFString, value)
+            }
         }
     }
 
-    /// Slides the window to `frame` (its own size) instead of jumping there.
-    public static func glide(_ window: DockWindow, to frame: CGRect, seconds: Double) async {
-        func isAt(_ point: CGPoint) -> Bool {
-            let now = liveCocoaFrame(of: window).origin
-            return abs(now.x - point.x) < 2 && abs(now.y - point.y) < 2
-        }
-        let start = liveCocoaFrame(of: window).origin, began = Date()
-        while true {
-            let time = seconds > 0 ? Date().timeIntervalSince(began) / seconds : 1
-            guard time < 1 else { break }
-            let left = pow(1 - time, 3)
-            let step = CGPoint(x: frame.minX + (start.x - frame.minX) * left, y: frame.minY + (start.y - frame.minY) * left)
-            move(window, to: step, height: frame.height)
-            // Chromium slides its window by itself and loses its way when told every step.
-            guard isAt(step) else { break }
-            try? await Task.sleep(for: .milliseconds(8))
-        }
-        move(window, to: frame.origin, height: frame.height)
-        for look in 1...60 {
-            let now = liveCocoaFrame(of: window)
-            if isAt(frame.origin), abs(now.width - frame.width) < 1, abs(now.height - frame.height) < 1 { return }
-            // Still not right after its own slide: a slide that was cut short can leave a wrong size.
-            if look % 20 == 0 { fill(window, frame: frame) }
-            try? await Task.sleep(for: .milliseconds(20))
-        }
+    /// Assistive tools switch "enhanced user interface" on in apps such as Chrome, which then slide
+    /// every window that is moved. It is off only during `change`.
+    private static func atOnce(_ pid: pid_t, _ change: () -> Void) {
+        let app = AXUIElementCreateApplication(pid), name = "AXEnhancedUserInterface"
+        let slides = (AccessibilityInspector.copyValue(app, name) as? Bool) == true
+        if slides { AXUIElementSetAttributeValue(app, name as CFString, kCFBooleanFalse) }
+        change()
+        if slides { AXUIElementSetAttributeValue(app, name as CFString, kCFBooleanTrue) }
     }
 
     /// The window's frame in Cocoa coordinates (WindowServer bounds are top-left based).

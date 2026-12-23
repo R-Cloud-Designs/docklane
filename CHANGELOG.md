@@ -30,11 +30,17 @@ All notable changes to Docklane are listed here. The format follows
 - New look for the panel, light and dark: every tile has its icon and title under the picture, and
   the colour of its plate tells its state. The plate of the active window glides from tile to tile;
   minimized windows fold up to their title. Motion follows Reduce Motion
+- Keep windows clear of the panel: a side you pull under the panel stops at the panel, a window
+  tiled by macOS keeps its other side, and a window that spans the screen follows the panel's size.
+  A double click on a title bar fills the room beside the panel, the next one brings the old size back
 - A full-screen window sent to the Dock (C or M in the window switcher, Minimize in the panel)
   returns to full screen when it is restored, however it is restored
 
 ### Fixed
 
+- A window put back under the panel within three seconds stayed there, and windows were moved
+  while they were still being dragged
+- Chrome and other apps with "enhanced user interface" on slid slowly to where Docklane put them
 - Badges are matched by app instead of by name, so apps whose names differ from the Dock's show them
 - The panel background left a wider gap at the screen edge than on its other side
 - ⌥Tab to a desktop holding an app such as Spotify brought the app to the front but stayed on

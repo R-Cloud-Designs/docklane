@@ -232,12 +232,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         monitor.start()
         engine.onWindowsChanged = { [weak self] in
-            self?.clearance.enforce(engine.windows)
+            self?.clearance.enforceSoon()
             WorkspaceManager.shared.windowsChanged()
             LivePins.shared.windowsChanged(engine.windows)
         }
+        engine.onGeometryChanged = { [weak self] _ in self?.clearance.enforceSoon() }
         engine.isAnyoneLooking = { panels.isAnyPanelVisible || WindowSwitcher.shared.isOpen || DesktopSwitcher.shared.isOpen }
-        panels.onLayoutChanged = { [weak self] in self?.clearance.enforceSoon { engine.windows } }
+        panels.onLayoutChanged = { [weak self] in self?.clearance.enforceSoon() }
         engine.start()
         panels.start()
         WindowSwitcher.shared.start()

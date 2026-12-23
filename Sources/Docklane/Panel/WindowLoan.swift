@@ -17,11 +17,8 @@ final class WindowLoan {
         /// Null once the window is on its way home.
         var place: CGRect
         var arrival = Date.distantFuture
-        /// Chromium slides to its place, and some apps limit where their windows go: until then a
-        /// different place is not the user's doing.
+        /// Some apps limit where their windows go: at first a different place is not the user's doing.
         var isSettling: Bool { Date().timeIntervalSince(arrival) < 0.5 }
-        /// Where the picture flies from and back to.
-        let tile: CGRect
         let screen: NSScreen
         /// The window in use when the loan began.
         var owner: DockWindow?
@@ -29,17 +26,15 @@ final class WindowLoan {
         var above: [DockWindow] = []
     }
 
-    private var wanted: (window: DockWindow, tile: CGRect?)?
+    private var wanted: DockWindow?
     private var chosen: WindowNumber?
     private var worker: Task<Void, Never>?
     private var loan: Loan?
     private var watcher: Timer?
     private var ticksOutside = 0
     private var endedAt = Date.distantPast
-    /// The window that went back last: it may still be sliding.
-    private var lastHome: (window: WindowNumber, frame: CGRect)?
     private let capturer = WindowCapturer()
-    private let flight = PictureFlight()
+    private let fader = PictureFader()
     private let changes = ChangeOverlay()
 
     /// Docklane is passing the keyboard back and forth: focus changes are not the user's.
@@ -62,10 +57,9 @@ final class WindowLoan {
 
     // MARK: - Wishes
 
-    /// `tile`: the tile on the screen (Cocoa coordinates).
-    func begin(_ window: DockWindow, from tile: CGRect? = nil) {
+    func begin(_ window: DockWindow) {
         guard WindowEngine.shared.focusedWindow != window.id else { return }
-        wanted = (window, tile)
+        wanted = window
         chosen = nil
         work()
     }
@@ -83,16 +77,16 @@ final class WindowLoan {
     func endNow() {
         watcher?.invalidate()
         guard let loan, loan.place.isNull || loan.isSettling || Self.same(WindowActions.liveCocoaFrame(of: loan.window), loan.place) else { return }
-        WindowActions.move(loan.window, to: loan.home.origin, height: loan.home.height)
+        Self.put(loan.window, at: loan.home, from: loan.place.size)
     }
 
     private func work() {
         guard worker == nil else { return }
         worker = Task {
-            while wanted?.window.id != loan?.window.id {
-                // The next one takes off while the last one is still on its way back.
+            while wanted?.id != loan?.window.id {
+                // The next one fades in while the last one fades out.
                 var next: Loan?
-                if let wanted { next = await takeOff(wanted.window, from: wanted.tile) }
+                if let wanted { next = await prepare(wanted) }
                 var owner: DockWindow?
                 if loan != nil { owner = await giveBack() }
                 if var next {
@@ -106,26 +100,17 @@ final class WindowLoan {
 
     // MARK: - Out
 
-    /// Sends the picture on its way; the window itself has not moved yet.
-    private func takeOff(_ window: DockWindow, from tile: CGRect?) async -> Loan? {
+    /// Fades the window's picture in where the window goes; the window itself has not moved yet.
+    private func prepare(_ window: DockWindow) async -> Loan? {
         let pointer = NSEvent.mouseLocation
-        guard let screen = NSScreen.screens.first(where: { $0.frame.contains(pointer) }),
-              let panel = PanelController.shared.panelFrame(on: screen) else {
+        guard let screen = NSScreen.screens.first(where: { $0.frame.contains(pointer) }) else {
             wanted = nil
             return nil
         }
-        var home = WindowActions.liveCocoaFrame(of: window)
-        if let lastHome, lastHome.window == window.id, Date().timeIntervalSince(endedAt) < 0.5 { home = lastHome.frame }
-        let place = CGRect(origin: PanelLayout.originBeside(panel, size: home.size, pointer: pointer, edge: AppSettings.shared.edge,
-                                                            visibleFrame: screen.visibleFrame), size: home.size)
-        let start = tile ?? CGRect(x: pointer.x - 40, y: pointer.y - 15, width: 80, height: 30)
-        // Reduce Motion: the picture fades in and out where the window goes.
-        let calm = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-        let next = Loan(window: window, home: home, place: place, tile: calm ? place : start, screen: screen)
-        if let picture = await picture(of: next) {
-            flight.show(picture, of: window.id, at: next.tile, on: screen, isNext: true)
-            flight.fly(window.id, to: place)
-        }
+        let home = WindowActions.liveCocoaFrame(of: window)
+        let place = PanelLayout.beside(room: WindowClearance.room(on: screen), size: home.size, pointer: pointer, edge: AppSettings.shared.edge)
+        let next = Loan(window: window, home: home, place: place, screen: screen)
+        if let picture = await picture(of: next) { fader.appear(picture, of: window.id, at: place, on: screen) }
         return next
     }
 
@@ -133,16 +118,16 @@ final class WindowLoan {
     private func arrive(_ next: Loan) async {
         let window = next.window
         var lastInside = Date()
-        while flight.isInTheAir(window.id) {
+        while fader.isAppearing(window.id) {
             if PeekController.shared.hovered == window.id || next.place.insetBy(dx: -14, dy: -14).contains(NSEvent.mouseLocation) {
                 lastInside = Date()
-            } else if wanted?.window.id == window.id, Date().timeIntervalSince(lastInside) > 0.12 {
+            } else if wanted?.id == window.id, Date().timeIntervalSince(lastInside) > 0.12 {
                 wanted = nil
             }
-            guard wanted?.window.id == window.id else { return turnBack(next) }
+            guard wanted?.id == window.id else { return turnBack(next) }
             try? await Task.sleep(for: .milliseconds(8))
         }
-        guard wanted?.window.id == window.id else { return turnBack(next) }
+        guard wanted?.id == window.id else { return turnBack(next) }
 
         var next = next
         let onScreen = Self.windowsOnScreen(), engine = WindowEngine.shared
@@ -153,31 +138,29 @@ final class WindowLoan {
         loan = next
         settling?.cancel()
         isHandingOver = true
-        WindowActions.move(window, to: next.place.origin, height: next.place.height)
+        Self.put(window, at: next.place, from: next.home.size)
         await WindowFocuser.lift(window, keyboardStaysWith: next.owner)
         loan?.arrival = Date()
-        flight.land(window.id)
+        fader.vanish(window.id)
         handedOver()
         ticksOutside = 0
         watch()
         showChanges(in: window)
     }
 
-    /// Lights up what is new, once the window has come to its place (Chromium slides there).
+    /// Lights up what is new, once the picture over the window is gone.
     private func showChanges(in window: DockWindow) {
         let areas = WindowEngine.shared.changedAreas(window)
         guard !areas.isEmpty else { return }
         Task {
-            try? await Task.sleep(for: .milliseconds(250))
+            try? await Task.sleep(for: .milliseconds(120))
             guard loan?.window.id == window.id, worker == nil else { return }
             changes.show(areas, over: WindowActions.liveCocoaFrame(of: window))
         }
     }
 
     private func turnBack(_ next: Loan) {
-        let toWindow = chosen == next.window.id && next.tile != next.place
-        flight.fly(next.window.id, to: toWindow ? next.home : next.tile)
-        flight.land(next.window.id, after: 0.13)
+        fader.vanish(next.window.id)
         endedAt = Date()
     }
 
@@ -246,37 +229,26 @@ final class WindowLoan {
         let focused = AccessibilityInspector.focusedWindowNumber() ?? WindowEngine.shared.focusedWindow
         let isInUse = chosen == window.id || focused == window.id
         let wasMoved = !loan.isSettling && !Self.same(WindowActions.liveCocoaFrame(of: window), loan.place)
-        lastHome = wasMoved ? nil : (window.id, loan.home)
         settling?.cancel()
         isHandingOver = !isInUse
         var owner: DockWindow?
 
-        if isInUse {
-            if !wasMoved {
-                self.loan?.place = .null
-                let calm = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-                await WindowActions.glide(window, to: loan.home, seconds: calm ? 0 : 0.22)
-            }
-        } else {
-            let picture = wasMoved ? nil : await picture(of: loan)
-            if let picture {
-                flight.show(picture, of: window.id, at: loan.place, on: loan.screen, isNext: false)
-                // Until it is on the screen: the window may only leave from behind it.
-                try? await Task.sleep(for: .milliseconds(34))
-            }
-            // Another window in use than at the start: the user's choice stands.
-            if let old = loan.owner, old.id == 0 || old.id == focused {
-                owner = old
-                await WindowFocuser.handBack(to: old)
-            }
-            if !wasMoved {
-                self.loan?.place = .null
-                WindowActions.move(window, to: loan.home.origin, height: loan.home.height)
-            }
-            if picture != nil {
-                flight.fly(window.id, to: loan.tile)
-                flight.land(window.id, after: 0.13)
-            }
+        if !wasMoved, let picture = await picture(of: loan) {
+            fader.cover(with: picture, of: window.id, at: loan.place, on: loan.screen)
+            // Until it is on the screen: the window may only leave from behind it.
+            try? await Task.sleep(for: .milliseconds(34))
+        }
+        // Another window in use than at the start: the user's choice stands.
+        if !isInUse, let old = loan.owner, old.id == 0 || old.id == focused {
+            owner = old
+            await WindowFocuser.handBack(to: old)
+        }
+        if !wasMoved {
+            self.loan?.place = .null
+            Self.put(window, at: loan.home, from: loan.place.size)
+        }
+        fader.vanish(window.id, in: 0.18)
+        if !isInUse {
             // The owner again at the end: another window of its app may have been raised over it.
             let user = NSWorkspace.shared.frontmostApplication?.processIdentifier
             let covering = (loan.above + [loan.owner].compactMap { $0 }).filter { $0.id != 0 && (owner != nil || $0.pid != user) }
@@ -299,6 +271,11 @@ final class WindowLoan {
         }
     }
 
+    /// Changes the size only when it must: a window too large for the room is made to fit.
+    private static func put(_ window: DockWindow, at frame: CGRect, from size: CGSize) {
+        if size == frame.size { WindowActions.move(window, to: frame.origin, height: frame.height) } else { WindowActions.fill(window, frame: frame) }
+    }
+
     private static func same(_ a: CGRect, _ b: CGRect) -> Bool {
         abs(a.minX - b.minX) < 2 && abs(a.minY - b.minY) < 2 && abs(a.width - b.width) < 2 && abs(a.height - b.height) < 2
     }
@@ -309,126 +286,108 @@ final class WindowLoan {
     }
 }
 
-/// Pictures of windows that unroll out of their tiles and roll back into them, over everything.
+/// Pictures that let a window appear and disappear where it is, over everything. Nothing travels:
+/// a picture comes up out of the light, first on the panel's side, and fades away as a whole.
 @MainActor
-private final class PictureFlight {
-    /// The window's shadow around its picture, which shows as much of its top as fits.
-    private final class Picture {
-        let shadow = CALayer(), clip = CALayer(), image = CALayer()
-        var shape: CGFloat = 1
-        var arrival = Date()
-        var landing: Task<Void, Never>?
+private final class PictureFader {
+    private lazy var panel = Self.makePanel()
+    private var pictures: [WindowNumber: (layer: CALayer, arrival: Date)] = [:]
+
+    /// Until the picture hides everything behind it.
+    func isAppearing(_ window: WindowNumber) -> Bool { pictures[window].map { $0.arrival > Date() } ?? false }
+
+    func appear(_ image: CGImage, of window: WindowNumber, at frame: CGRect, on screen: NSScreen) {
+        vanish(window)
+        let seconds = 0.2
+        let layer = add(image, at: frame, on: screen)
+        if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            fade(layer, from: 0, to: 1, in: seconds)
+        } else if let clip = layer.sublayers?.first {
+            clip.mask = Self.light(over: clip.bounds, in: seconds)
+        }
+        panel.contentView?.layer?.addSublayer(layer)
+        pictures[window] = (layer, Date().addingTimeInterval(seconds))
+        show()
     }
 
-    private lazy var panel = Self.makePanel()
-    private var pictures: [WindowNumber: Picture] = [:]
+    /// The picture is there at once, under any that is appearing.
+    func cover(with image: CGImage, of window: WindowNumber, at frame: CGRect, on screen: NSScreen) {
+        vanish(window)
+        let layer = add(image, at: frame, on: screen)
+        panel.contentView?.layer?.insertSublayer(layer, at: 0)
+        pictures[window] = (layer, Date())
+        show()
+    }
 
-    /// Until the picture has all but arrived.
-    func isInTheAir(_ window: WindowNumber) -> Bool { pictures[window].map { $0.arrival > Date() } ?? false }
+    func vanish(_ window: WindowNumber, in seconds: Double = 0.1) {
+        guard let layer = pictures.removeValue(forKey: window)?.layer else { return }
+        fade(layer, from: layer.presentation()?.opacity ?? 1, to: 0, in: seconds)
+        Task {
+            try? await Task.sleep(for: .seconds(seconds + 0.02))
+            layer.removeFromSuperlayer()
+            if panel.contentView?.layer?.sublayers?.isEmpty ?? true { panel.orderOut(nil) }
+        }
+    }
 
-    /// Puts a picture at `frame`; one that is still in the air stays where it is.
-    func show(_ image: CGImage, of window: WindowNumber, at frame: CGRect, on screen: NSScreen, isNext: Bool) {
-        if panel.frame != screen.frame {
-            pictures.values.forEach { $0.shadow.removeFromSuperlayer() }
-            pictures = [:]
-            panel.setFrame(screen.frame, display: false)
-        }
-        let known = pictures[window]
-        let picture = known ?? Picture()
-        picture.landing?.cancel()
-        picture.shape = CGFloat(image.height) / CGFloat(image.width)
-        without {
-            picture.image.contents = image
-            picture.shadow.zPosition = isNext ? 1 : 0
-            picture.shadow.removeAnimation(forKey: "fade")
-        }
-        if known == nil {
-            pictures[window] = picture
-            without { build(picture) }
-            place(picture, at: frame, isAnimated: false)
-            if isNext { fade(picture, from: 0, to: 1, duration: 0.08) }
-        }
+    private func show() {
         panel.orderFrontRegardless()
         CATransaction.flush()
     }
 
-    func fly(_ window: WindowNumber, to frame: CGRect) {
-        guard let picture = pictures[window] else { return }
-        place(picture, at: frame, isAnimated: true)
-        picture.arrival = Date().addingTimeInterval(0.23)
-    }
-
-    /// Fades the picture out over what is behind it.
-    func land(_ window: WindowNumber, after delay: Double = 0) {
-        guard let picture = pictures[window] else { return }
-        fade(picture, from: 1, to: 0, duration: 0.1, delay: delay)
-        picture.landing = Task {
-            try? await Task.sleep(for: .seconds(delay + 0.1))
-            guard !Task.isCancelled else { return }
-            picture.shadow.removeFromSuperlayer()
-            pictures[window] = nil
-            if pictures.isEmpty { panel.orderOut(nil) }
+    /// The window's shadow around its picture.
+    private func add(_ image: CGImage, at frame: CGRect, on screen: NSScreen) -> CALayer {
+        if panel.frame != screen.frame {
+            panel.contentView?.layer?.sublayers?.forEach { $0.removeFromSuperlayer() }
+            pictures = [:]
+            panel.setFrame(screen.frame, display: false)
         }
+        let shadow = CALayer(), clip = CALayer()
+        shadow.frame = frame.offsetBy(dx: -panel.frame.minX, dy: -panel.frame.minY)
+        shadow.shadowOpacity = 0.35
+        shadow.shadowRadius = 20
+        shadow.shadowOffset = CGSize(width: 0, height: -10)
+        clip.frame = shadow.bounds
+        clip.contents = image
+        clip.contentsGravity = .resizeAspectFill
+        clip.masksToBounds = true
+        clip.cornerRadius = 10
+        clip.cornerCurve = .continuous
+        shadow.addSublayer(clip)
+        return shadow
     }
 
-    private func build(_ picture: Picture) {
-        picture.shadow.shadowOpacity = 0.35
-        picture.shadow.shadowRadius = 20
-        picture.shadow.shadowOffset = CGSize(width: 0, height: -10)
-        picture.clip.masksToBounds = true
-        picture.clip.cornerRadius = 10
-        picture.clip.cornerCurve = .continuous
-        picture.clip.addSublayer(picture.image)
-        picture.shadow.addSublayer(picture.clip)
-        panel.contentView?.layer?.addSublayer(picture.shadow)
-    }
-
-    private func place(_ picture: Picture, at frame: CGRect, isAnimated: Bool) {
-        let height = frame.width * picture.shape
-        move(picture.shadow, to: frame.offsetBy(dx: -panel.frame.minX, dy: -panel.frame.minY), isAnimated)
-        move(picture.clip, to: CGRect(origin: .zero, size: frame.size), isAnimated)
-        move(picture.image, to: CGRect(x: 0, y: frame.height - height, width: frame.width, height: height), isAnimated)
-    }
-
-    /// Added on top of the motion that is still going on, so a picture that turns round slows
-    /// down first instead of jerking.
-    private func move(_ layer: CALayer, to frame: CGRect, _ isAnimated: Bool) {
-        let position = layer.position, size = layer.bounds.size
-        without { layer.frame = frame }
-        guard isAnimated else { return }
-        let way = CGPoint(x: position.x - layer.position.x, y: position.y - layer.position.y)
-        // Width and height apart: Core Animation drops the minus sign of a whole rectangle.
-        for (key, from, to) in [("position", NSValue(point: way), NSValue(point: .zero)),
-                                ("bounds.size.width", (size.width - layer.bounds.width) as NSNumber, 0 as NSNumber),
-                                ("bounds.size.height", (size.height - layer.bounds.height) as NSNumber, 0 as NSNumber)] {
-            let spring = CASpringAnimation(perceptualDuration: 0.26, bounce: 0.08)
-            spring.keyPath = key
-            spring.isAdditive = true
-            spring.fromValue = from
-            spring.toValue = to
-            spring.duration = spring.settlingDuration
-            layer.add(spring, forKey: nil)
+    /// A mask as soft as the picture is long, that opens from the panel's side.
+    private static func light(over bounds: CGRect, in seconds: Double) -> CALayer {
+        let mask = CAGradientLayer()
+        mask.frame = bounds
+        mask.colors = [NSColor.black.cgColor, NSColor.clear.cgColor]
+        let (left, right) = (CGPoint(x: 0, y: 0.5), CGPoint(x: 1, y: 0.5))
+        let (bottom, top) = (CGPoint(x: 0.5, y: 0), CGPoint(x: 0.5, y: 1))
+        (mask.startPoint, mask.endPoint) = switch AppSettings.shared.edge {
+        case .left: (left, right)
+        case .right: (right, left)
+        case .bottom: (bottom, top)
+        case .top: (top, bottom)
         }
+        mask.locations = [1, 2]
+        let open = CABasicAnimation(keyPath: "locations")
+        open.fromValue = [-1, 0]
+        open.toValue = [1, 2]
+        open.duration = seconds
+        open.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        mask.add(open, forKey: nil)
+        return mask
     }
 
-    private func fade(_ picture: Picture, from: Float, to: Float, duration: Double, delay: Double = 0) {
+    private func fade(_ layer: CALayer, from: Float, to: Float, in seconds: Double) {
         let fade = CABasicAnimation(keyPath: "opacity")
         fade.fromValue = from
         fade.toValue = to
-        fade.beginTime = CACurrentMediaTime() + delay
-        fade.duration = duration
-        fade.fillMode = .both
-        fade.isRemovedOnCompletion = false
-        picture.shadow.add(fade, forKey: "fade")
+        fade.duration = seconds
+        fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        layer.opacity = to
+        layer.add(fade, forKey: "opacity")
     }
-
-    private func without(_ change: () -> Void) {
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        change()
-        CATransaction.commit()
-    }
-
     /// Transparent, click-through and left out of window switchers.
     private static func makePanel() -> NSPanel {
         let panel = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)

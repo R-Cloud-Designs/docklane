@@ -59,22 +59,18 @@ struct WindowTile: View {
             .animation(Motion.quick(reduceMotion), value: isHovered)
             .animation(Motion.quick(reduceMotion), value: isFocused)
             .contentShape(Rectangle())
-            .onContinuousHover { phase in
-                guard case .active(let point) = phase else {
-                    isHovered = false
+            .onHover { isInside in
+                isHovered = isInside
+                guard isInside else {
                     // Passing over a tile is not looking at it.
                     if Date().timeIntervalSince(hoverStart) > 1 { WindowEngine.shared.looked(at: window) }
                     hoverStart = .distantFuture
                     changes = []
                     return PeekController.shared.hoverEnded(window)
                 }
-                guard !isHovered else { return }
-                isHovered = true
                 hoverStart = Date()
                 changes = metrics.isSmall ? [] : WindowEngine.shared.changedAreas(window)
-                let mouse = NSEvent.mouseLocation
-                PeekController.shared.hoverBegan(window, tile: CGRect(x: mouse.x - point.x, y: mouse.y + point.y - size.height,
-                                                                      width: size.width, height: size.height))
+                PeekController.shared.hoverBegan(window)
             }
             .onTapGesture(perform: activate)
             .contextMenu { menu }

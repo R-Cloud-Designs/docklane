@@ -318,17 +318,61 @@ final class PanelMetricsTests: XCTestCase {
     }
 
     func testBorrowedWindowComesBesideThePanel() {
-        let area = CGRect(x: 0, y: 0, width: 1800, height: 1130), size = CGSize(width: 800, height: 600)
-        func origin(_ edge: PanelEdge, _ panel: CGRect, _ size: CGSize, _ x: CGFloat, _ y: CGFloat) -> CGPoint {
-            PanelLayout.originBeside(panel, size: size, pointer: CGPoint(x: x, y: y), edge: edge, visibleFrame: area)
+        let size = CGSize(width: 800, height: 600)
+        func beside(_ edge: PanelEdge, _ size: CGSize, _ x: CGFloat, _ y: CGFloat) -> CGRect {
+            let room = PanelLayout.frames(edge: edge, thickness: 200, visibleFrame: Self.area, autoHide: false).usable
+            let frame = PanelLayout.beside(room: room, size: size, pointer: CGPoint(x: x, y: y), edge: edge)
+            XCTAssertTrue(room.contains(frame), "\(edge)")
+            return frame
         }
-        let left = CGRect(x: 0, y: 0, width: 200, height: 1130), bottom = CGRect(x: 0, y: 0, width: 1800, height: 150)
-        XCTAssertEqual(origin(.left, left, size, 100, 565), CGPoint(x: 212, y: 265))
-        XCTAssertEqual(origin(.left, left, size, 100, 10), CGPoint(x: 212, y: 0), "stays on the screen")
-        XCTAssertEqual(origin(.left, left, CGSize(width: 1600, height: 1130), 100, 10), CGPoint(x: 200, y: 0), "fills the room beside it")
-        XCTAssertEqual(origin(.right, left.offsetBy(dx: 1600, dy: 0), size, 1700, 565), CGPoint(x: 788, y: 265))
-        XCTAssertEqual(origin(.bottom, bottom, size, 1790, 50), CGPoint(x: 1000, y: 162))
-        XCTAssertEqual(origin(.top, bottom.offsetBy(dx: 0, dy: 980), size, 10, 1100), CGPoint(x: 0, y: 368))
+        XCTAssertEqual(beside(.left, size, 100, 565), CGRect(x: 212, y: 265, width: 800, height: 600))
+        XCTAssertEqual(beside(.left, size, 100, 10).minY, 0, "stays on the screen")
+        XCTAssertEqual(beside(.left, CGSize(width: 1590, height: 900), 100, 10).minX, 210, "a small gap when there is no room for more")
+        XCTAssertEqual(beside(.left, CGSize(width: 1790, height: 1130), 100, 10), CGRect(x: 204, y: 0, width: 1596, height: 1130))
+        XCTAssertEqual(beside(.right, size, 1700, 565).maxX, 1588)
+        XCTAssertEqual(beside(.right, CGSize(width: 1790, height: 1130), 1700, 565).maxX, 1596)
+        XCTAssertEqual(beside(.bottom, size, 1790, 50).origin, CGPoint(x: 1000, y: 212))
+        XCTAssertEqual(beside(.top, size, 10, 1100).origin, CGPoint(x: 0, y: 318))
+    }
+
+    private static let area = CGRect(x: 0, y: 0, width: 1800, height: 1130)
+
+    private func cleared(_ frame: CGRect, _ edge: PanelEdge = .left, last: CGRect? = nil, thicknessBefore: CGFloat? = nil) -> CGRect {
+        func room(_ thickness: CGFloat) -> CGRect {
+            PanelLayout.frames(edge: edge, thickness: thickness, visibleFrame: Self.area, autoHide: false).usable
+        }
+        return PanelLayout.cleared(frame, room: room(196), edge: edge, visibleFrame: Self.area, last: last, lastRoom: thicknessBefore.map(room))
+    }
+
+    func testMovedWindowShiftsOutOfThePanel() {
+        let free = CGRect(x: 200, y: 100, width: 700, height: 500)
+        XCTAssertEqual(cleared(free), free)
+        XCTAssertEqual(cleared(free.offsetBy(dx: -150, dy: 40), last: free), free.offsetBy(dx: 0, dy: 40), "keeps its size")
+        XCTAssertEqual(cleared(free.offsetBy(dx: -400, dy: 0)), free, "also when it hangs off the screen")
+        XCTAssertEqual(cleared(CGRect(x: 100, y: 0, width: 1750, height: 900)), CGRect(x: 200, y: 0, width: 1600, height: 900))
+        for edge in PanelEdge.allCases {
+            let room = PanelLayout.frames(edge: edge, thickness: 196, visibleFrame: Self.area, autoHide: false).usable
+            for frame in [Self.area, CGRect(x: 0, y: 0, width: 900, height: 565), CGRect(x: 900, y: 565, width: 900, height: 565)] {
+                let result = cleared(frame, edge)
+                XCTAssertTrue(room.contains(result), "\(edge) \(frame)")
+                XCTAssertEqual(cleared(result, edge), result, "settled")
+            }
+        }
+    }
+
+    func testSidePulledUnderThePanelComesBackAlone() {
+        let before = CGRect(x: 300, y: 100, width: 700, height: 500)
+        XCTAssertEqual(cleared(CGRect(x: 90, y: 100, width: 910, height: 500), last: before), CGRect(x: 200, y: 100, width: 800, height: 500))
+        XCTAssertEqual(cleared(CGRect(x: 0, y: 0, width: 900, height: 1130)), CGRect(x: 200, y: 0, width: 700, height: 1130), "tiled by macOS")
+        XCTAssertEqual(cleared(CGRect(x: 0, y: 0, width: 300, height: 1130)), CGRect(x: 200, y: 0, width: 300, height: 1130), "too little would be left")
+    }
+
+    func testWindowThatSpansTheScreenFollowsThePanel() {
+        let full = CGRect(x: 200, y: 0, width: 1600, height: 1130), half = CGRect(x: 200, y: 0, width: 700, height: 1130)
+        XCTAssertEqual(cleared(CGRect(x: 304, y: 0, width: 1496, height: 1130), thicknessBefore: 300), full, "thinner panel")
+        XCTAssertEqual(cleared(CGRect(x: 104, y: 0, width: 796, height: 1130), thicknessBefore: 100), half, "thicker panel")
+        let floating = CGRect(x: 304, y: 200, width: 700, height: 500)
+        XCTAssertEqual(cleared(floating, thicknessBefore: 300), floating)
     }
 
     func testSmallTilesTakeLessRoom() {

@@ -88,7 +88,7 @@ enum KeyboardPlacer {
                                   visibleFrame: screen.visibleFrame, autoHide: settings.autoHide).usable
     }
 
-    private static func overlap(_ screen: NSScreen, _ frame: CGRect) -> CGFloat {
+    static func overlap(_ screen: NSScreen, _ frame: CGRect) -> CGFloat {
         let area = screen.frame.intersection(frame)
         return area.isNull ? 0 : area.width * area.height
     }

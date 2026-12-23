@@ -147,17 +147,51 @@ public enum PanelLayout {
         return PanelFrames(panel: panel, reserved: reserved, usable: usable)
     }
 
-    /// Where a window of `size` goes to be right beside `panel`, level with the pointer. A window
-    /// too large for the room left keeps its title bar on screen and slides under the panel.
-    public static func originBeside(_ panel: CGRect, size: CGSize, pointer: CGPoint, edge: PanelEdge,
-                                    visibleFrame vf: CGRect, gap: CGFloat = 12) -> CGPoint {
-        let centredX = max(min(pointer.x - size.width / 2, vf.maxX - size.width), vf.minX)
-        let centredY = min(max(pointer.y - size.height / 2, vf.minY), vf.maxY - size.height)
+    /// Where a window of `size` goes to be right beside the panel, level with the pointer: inside
+    /// `room` (what the panel leaves free) and never larger than it.
+    public static func beside(room: CGRect, size: CGSize, pointer: CGPoint, edge: PanelEdge, gap: CGFloat = 8) -> CGRect {
+        let size = CGSize(width: min(size.width, room.width), height: min(size.height, room.height))
+        var origin = CGPoint(x: max(min(pointer.x - size.width / 2, room.maxX - size.width), room.minX),
+                             y: max(min(pointer.y - size.height / 2, room.maxY - size.height), room.minY))
         switch edge {
-        case .left: return CGPoint(x: max(panel.maxX, min(panel.maxX + gap, vf.maxX - size.width)), y: centredY)
-        case .right: return CGPoint(x: max(panel.minX - gap - size.width, vf.minX), y: centredY)
-        case .bottom: return CGPoint(x: centredX, y: min(panel.maxY + gap, vf.maxY - size.height))
-        case .top: return CGPoint(x: centredX, y: panel.minY - gap - size.height)
+        case .left: origin.x = min(room.minX + gap, room.maxX - size.width)
+        case .right: origin.x = max(room.maxX - gap - size.width, room.minX)
+        case .bottom: origin.y = min(room.minY + gap, room.maxY - size.height)
+        case .top: origin.y = max(room.maxY - gap - size.height, room.minY)
+        }
+        return CGRect(origin: origin, size: size)
+    }
+
+    /// `frame` out of the panel's area. A moved window shifts and only shrinks when it is larger
+    /// than the room. One whose side was pulled under the panel (`last`: where it was clear), and
+    /// one tiled against the panel's edge, gets only that side back. A window that spans the
+    /// screen beside the panel follows it when the room changes from `lastRoom`.
+    public static func cleared(_ frame: CGRect, room: CGRect, edge: PanelEdge, visibleFrame vf: CGRect,
+                               last: CGRect? = nil, lastRoom: CGRect? = nil) -> CGRect {
+        let now = span(frame, edge), free = span(room, edge)
+        let fillsSide = edge.isVertical ? frame.height >= vf.height - 24 : frame.width >= vf.width - 24
+        let follows = fillsSide && lastRoom.map { abs(span($0, edge).near - now.near) < 3 } ?? false
+        guard now.near < free.near - 1 || (follows && now.near > free.near + 1) else { return frame }
+
+        let wasPulled = last.map { span($0, edge) }.map { abs($0.far - now.far) < 2 && abs($0.near - now.near) >= 2 } ?? false
+        let isTiled = fillsSide && now.near <= span(vf, edge).near + 12
+        let keepsFarSide = (follows || wasPulled || isTiled) && now.far - free.near >= 200
+        let length = (keepsFarSide ? now.far : min(free.near + now.far - now.near, free.far)) - free.near
+        switch edge {
+        case .left: return CGRect(x: room.minX, y: frame.minY, width: length, height: frame.height)
+        case .right: return CGRect(x: room.maxX - length, y: frame.minY, width: length, height: frame.height)
+        case .bottom: return CGRect(x: frame.minX, y: room.minY, width: frame.width, height: length)
+        case .top: return CGRect(x: frame.minX, y: room.maxY - length, width: frame.width, height: length)
+        }
+    }
+
+    /// The sides of `rect` nearest to and farthest from the panel, growing away from it.
+    private static func span(_ rect: CGRect, _ edge: PanelEdge) -> (near: CGFloat, far: CGFloat) {
+        switch edge {
+        case .left: (rect.minX, rect.maxX)
+        case .right: (-rect.maxX, -rect.minX)
+        case .bottom: (rect.minY, rect.maxY)
+        case .top: (-rect.maxY, -rect.minY)
         }
     }
 
