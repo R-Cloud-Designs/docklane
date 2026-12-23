@@ -146,7 +146,9 @@ public enum WindowFocuser {
         let noWindows: UInt32 = 0x400
         guard setFront(&psn, number, movesWindows ? userGenerated : userGenerated | noWindows) == .success else { return false }
 
-        guard number != 0 else { return true }  // an app in front without a window
+        // An app in front without a window. Or one that only becomes active again: it finds its key
+        // window by itself, and Chromium raises a window that is told to be key.
+        guard number != 0, movesWindows else { return true }
         var record = [UInt8](repeating: 0, count: 0xF8)
         record[0x04] = 0xF8
         record[0x3A] = 0x10
