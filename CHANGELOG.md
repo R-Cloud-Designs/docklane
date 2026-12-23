@@ -21,6 +21,9 @@ All notable changes to Docklane are listed here. The format follows
 - Tiles that call: an orange light runs around a tile, then a thin line stays, when its app gets something
   unread or when a window that was busy for a while comes to rest, until you open it. Not during
   calls; can be turned off in Settings → Appearance
+- Follow: choose it in the menu of a tile and a light travels along its edge while the window
+  changes. When the window stays the same for 30 seconds its tile calls, and says how long it has
+  been quiet; opening it then ends the follow
 - Groups: windows of one app share a tile with their number. It opens when you hover over it and
   closes when the pointer leaves the panel; a click goes to the window of the app you used last.
   Can be turned off in Settings → Appearance

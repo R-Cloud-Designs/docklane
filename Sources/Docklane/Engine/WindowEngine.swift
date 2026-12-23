@@ -28,6 +28,11 @@ final class WindowEngine {
     @ObservationIgnored private var attention = Attention() {
         didSet { if attention.calls != calls { calls = attention.calls } }
     }
+    /// Windows the user follows.
+    private(set) var follows: [WindowNumber: Follow] = [:]
+    @ObservationIgnored private var following = Following() {
+        didSet { if following.windows != follows { follows = following.windows } }
+    }
     @ObservationIgnored private var hasReadBadges = false
     /// Calls wait while the user is in an audio or video call.
     private(set) var isInCall = false
@@ -117,8 +122,11 @@ final class WindowEngine {
                 engine.refreshIndicators()
             },
             repeating(CaptureCadence.fastest) { engine in
-                guard engine.isAnyoneLooking() else { return }
-                engine.refreshStaleThumbnails()
+                if engine.isAnyoneLooking() {
+                    engine.refreshStaleThumbnails()
+                } else if !engine.follows.isEmpty {
+                    engine.refreshStaleThumbnails(among: engine.windows.filter { engine.follows[$0.id] != nil })
+                }
             },
         ]
     }
@@ -179,7 +187,9 @@ final class WindowEngine {
             captureFailures[window.id] = nil
             busyWindows.remove(window.id)
             attention.closed(window.id)
+            following.stop(window.id)
         }
+        if !follows.isEmpty { following.arranged(WindowCatalog.frontToBack(snapshot), at: Date()) }
         if AppSettings.shared.callForAttention { attention.arranged(WindowCatalog.frontToBack(snapshot)) }
         if !vanished.isEmpty { scheduleMemoryRelief() }
         // Windows that vanished while their app keeps running were closed: forget their
@@ -227,9 +237,16 @@ final class WindowEngine {
         AppSettings.shared.showAudioIndicator && AudioActivity.isPlaying(window.bundleID, in: audioBundles)
     }
 
+    func toggleFollow(_ window: DockWindow) {
+        if follows[window.id] == nil { following.follow(window.id, at: Date()) } else { following.stop(window.id) }
+    }
+
     /// `carriesBadge`: whether this tile shows its app's badge.
     func isCalling(_ window: DockWindow, carriesBadge: Bool) -> Bool {
-        guard AppSettings.shared.callForAttention, !isInCall else { return false }
+        guard !isInCall else { return false }
+        // The user asked for this one, whatever the setting says about the others.
+        if follows[window.id]?.quietSince != nil { return true }
+        guard AppSettings.shared.callForAttention else { return false }
         return calls.windows.contains(window.id) || (carriesBadge && calls.apps.contains(window.bundleID))
     }
 
@@ -270,6 +287,7 @@ final class WindowEngine {
         focusedWindow = focused
         attention.opened(focused, app: NSWorkspace.shared.frontmostApplication?.bundleIdentifier)
         if let focused {
+            following.opened(focused)
             recentWindows.focused(focused)
         }
         // "Last seen" image of the window the user left, fresh image of the new one — only
@@ -379,7 +397,9 @@ final class WindowEngine {
             let changed = fingerprints[id] != image.fingerprint || thumbnails[id]?.size != image.size
             if !changed { busy.remove(id) } else if captureIntervals[id] == CaptureCadence.fastest { busy.insert(id) }
             captureIntervals[id] = CaptureCadence.next(after: captureIntervals[id], changed: changed)
-            attention.captured(id, changed: changed, ignored: id == focusedWindow || playing.contains(id), at: now)
+            let isFollowed = follows[id] != nil
+            attention.captured(id, changed: changed, ignored: id == focusedWindow || playing.contains(id) || isFollowed, at: now)
+            if isFollowed { following.captured(id, changed: changed, inUse: id == focusedWindow, at: now) }
             guard changed else { continue }
             fingerprints[id] = image.fingerprint
             thumbnails[id] = NSImage(cgImage: image.cgImage, size: image.size)

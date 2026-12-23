@@ -533,6 +533,74 @@ final class AttentionTests: XCTestCase {
     }
 }
 
+final class FollowingTests: XCTestCase {
+    private func at(_ second: Int) -> Date { Date(timeIntervalSinceReferenceDate: Double(second)) }
+
+    /// Follows window 1, which changes every second for `busy` seconds, then stays the same for `still`.
+    private func run(busy: Int, still: Int, inUse: Bool = false) -> Following {
+        var following = Following()
+        following.follow(1, at: at(0))
+        for second in 1..<(busy + still + 1) {
+            following.captured(1, changed: second <= busy, inUse: inUse, at: at(second))
+        }
+        return following
+    }
+
+    func testGoesQuietAfterWork() {
+        XCTAssertNil(run(busy: 5, still: 29).windows[1]?.quietSince, "a build has silent steps")
+        XCTAssertEqual(run(busy: 5, still: 30).windows[1]?.quietSince, at(5), "short work counts too")
+        XCTAssertNil(run(busy: 1, still: 60).windows[1]?.quietSince, "one change is no work")
+        XCTAssertNil(run(busy: 0, still: 60).windows[1]?.quietSince, "nothing happened yet")
+        XCTAssertNil(run(busy: 5, still: 60, inUse: true).windows[1]?.quietSince, "the user sees it")
+    }
+
+    func testWorkThatGoesOnTakesTheCallBack() {
+        var following = run(busy: 5, still: 30)
+        following.captured(1, changed: true, inUse: false, at: at(40))
+        XCTAssertNotNil(following.windows[1]?.quietSince, "a clock")
+        following.captured(1, changed: true, inUse: false, at: at(41))
+        XCTAssertEqual(following.windows[1], Follow(start: at(0)))
+    }
+
+    func testRareChangesDoNotAddUpToWork() {
+        var following = Following()
+        following.follow(1, at: at(0))
+        for second in 1...300 { following.captured(1, changed: second % 60 == 0, inUse: false, at: at(second)) }
+        XCTAssertNil(following.windows[1]?.quietSince)
+    }
+
+    func testOpeningEndsOnlyAQuietFollow() {
+        var quiet = run(busy: 5, still: 30)
+        quiet.opened(1)
+        XCTAssertEqual(quiet.windows, [:])
+        var working = run(busy: 5, still: 0)
+        working.opened(1)
+        XCTAssertNotNil(working.windows[1])
+    }
+
+    func testCoveringAWorkingWindowIsNotQuiet() {
+        func placed(_ id: WindowNumber) -> DockWindow {
+            DockWindow(id: id, pid: 1, bundleID: "a", appName: "a", title: "",
+                       bounds: CGRect(x: 0, y: 0, width: 500, height: 500), isOnScreen: true, isMinimized: false)
+        }
+        func covered(after still: Int) -> Date? {
+            var following = run(busy: 5, still: still)
+            following.arranged([placed(1), placed(2)], at: at(5 + still))
+            following.arranged([placed(2), placed(1)], at: at(5 + still))
+            following.captured(1, changed: false, inUse: false, at: at(60))
+            return following.windows[1]?.quietSince
+        }
+        XCTAssertNil(covered(after: 2), "it may only have stopped drawing")
+        XCTAssertEqual(covered(after: 15), at(5), "it was still before that")
+    }
+
+    func testOtherWindowsAreLeftAlone() {
+        var following = Following()
+        for second in 0...60 { following.captured(2, changed: second < 9, inUse: false, at: at(second)) }
+        XCTAssertEqual(following.windows, [:])
+    }
+}
+
 final class LayoutMemoryTests: XCTestCase {
     func testLabelAppliesOnlyToTheSameApp() {
         var memory = LayoutMemory()

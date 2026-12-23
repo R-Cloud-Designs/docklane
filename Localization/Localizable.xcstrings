@@ -3376,6 +3376,34 @@
         }
       }
     },
+    "Follow": {
+      "localizations": {
+        "ar": { "stringUnit": { "state": "translated", "value": "متابعة" } },
+        "bn": { "stringUnit": { "state": "translated", "value": "অনুসরণ করুন" } },
+        "es": { "stringUnit": { "state": "translated", "value": "Seguir" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Suivre" } },
+        "hi": { "stringUnit": { "state": "translated", "value": "नज़र रखें" } },
+        "id": { "stringUnit": { "state": "translated", "value": "Ikuti" } },
+        "pt": { "stringUnit": { "state": "translated", "value": "Acompanhar" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "Следить" } },
+        "tr": { "stringUnit": { "state": "translated", "value": "Takip Et" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "关注" } }
+      }
+    },
+    "Following for %@": {
+      "localizations": {
+        "ar": { "stringUnit": { "state": "translated", "value": "متابعة منذ %@" } },
+        "bn": { "stringUnit": { "state": "translated", "value": "%@ ধরে অনুসরণ করা হচ্ছে" } },
+        "es": { "stringUnit": { "state": "translated", "value": "Siguiendo desde hace %@" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Suivi depuis %@" } },
+        "hi": { "stringUnit": { "state": "translated", "value": "%@ से नज़र रखी जा रही है" } },
+        "id": { "stringUnit": { "state": "translated", "value": "Diikuti selama %@" } },
+        "pt": { "stringUnit": { "state": "translated", "value": "Acompanhando há %@" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "Слежу уже %@" } },
+        "tr": { "stringUnit": { "state": "translated", "value": "%@ süredir takip ediliyor" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "已关注 %@" } }
+      }
+    },
     "Finds your windows, brings the one you choose to the front and arranges them. The ⌘Tab window switcher also needs it.": {
       "localizations": {
         "ar": {
@@ -7600,6 +7628,20 @@
         }
       }
     },
+    "Quiet for %@": {
+      "localizations": {
+        "ar": { "stringUnit": { "state": "translated", "value": "هادئة منذ %@" } },
+        "bn": { "stringUnit": { "state": "translated", "value": "%@ ধরে শান্ত" } },
+        "es": { "stringUnit": { "state": "translated", "value": "Sin cambios desde hace %@" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Sans changement depuis %@" } },
+        "hi": { "stringUnit": { "state": "translated", "value": "%@ से कोई बदलाव नहीं" } },
+        "id": { "stringUnit": { "state": "translated", "value": "Tidak berubah selama %@" } },
+        "pt": { "stringUnit": { "state": "translated", "value": "Sem mudanças há %@" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "Без изменений %@" } },
+        "tr": { "stringUnit": { "state": "translated", "value": "%@ süredir değişiklik yok" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "已静止 %@" } }
+      }
+    },
     "Quit": {
       "localizations": {
         "ar": {
@@ -10734,6 +10776,20 @@
             "value": "停止模糊此应用"
           }
         }
+      }
+    },
+    "Stop Following": {
+      "localizations": {
+        "ar": { "stringUnit": { "state": "translated", "value": "إيقاف المتابعة" } },
+        "bn": { "stringUnit": { "state": "translated", "value": "অনুসরণ বন্ধ করুন" } },
+        "es": { "stringUnit": { "state": "translated", "value": "Dejar de seguir" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Ne plus suivre" } },
+        "hi": { "stringUnit": { "state": "translated", "value": "नज़र रखना बंद करें" } },
+        "id": { "stringUnit": { "state": "translated", "value": "Berhenti Mengikuti" } },
+        "pt": { "stringUnit": { "state": "translated", "value": "Parar de acompanhar" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "Не следить" } },
+        "tr": { "stringUnit": { "state": "translated", "value": "Takibi Bırak" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "取消关注" } }
       }
     },
     "System": {

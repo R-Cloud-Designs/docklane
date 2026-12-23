@@ -102,6 +102,122 @@ struct RunningLight: View {
     }
 }
 
+/// Edge of a followed tile. It draws itself around the tile once; then a light travels along it
+/// while the window changes, and stands still while the window does. The window server runs it.
+struct FollowLight: NSViewRepresentable {
+    let color: NSColor
+    let isMoving: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func makeNSView(context: Context) -> RimView { RimView() }
+    func updateNSView(_ view: RimView, context: Context) {
+        view.color = color
+        view.isAnimated = !reduceMotion
+        view.isMoving = isMoving
+    }
+
+    final class RimView: NSView {
+        private let line = CAShapeLayer(), glow = CALayer(), light = CAGradientLayer(), lightMask = CAShapeLayer()
+        /// Wider and fainter strokes under the bright one: a glow without a blur in every frame.
+        private let halos = [(width: 6.0, alpha: 0.28), (10, 0.14), (15, 0.07)].map { halo in
+            let shape = CAShapeLayer()
+            shape.lineWidth = halo.width
+            shape.strokeColor = CGColor(gray: 0, alpha: halo.alpha)
+            return shape
+        }
+        var color = NSColor.controlAccentColor { didSet { if color != oldValue { needsDisplay = true } } }
+        var isAnimated = true { didSet { if isAnimated != oldValue { animate() } } }
+        var isMoving = false { didSet { if isMoving != oldValue { pace() } } }
+
+        override init(frame: NSRect) {
+            super.init(frame: frame)
+            wantsLayer = true
+            for shape in [line, lightMask] + halos { shape.fillColor = nil }
+            line.lineWidth = 2.5
+            lightMask.lineWidth = 3
+            lightMask.strokeColor = .black
+            halos.forEach(lightMask.addSublayer)
+            light.type = .conic
+            light.startPoint = CGPoint(x: 0.5, y: 0.5)
+            light.endPoint = CGPoint(x: 1, y: 0.5)
+            light.locations = [0, 0.04, 0.45, 1]
+            glow.mask = lightMask
+            glow.addSublayer(light)
+            layer?.addSublayer(line)
+            layer?.addSublayer(glow)
+        }
+
+        required init?(coder: NSCoder) { nil }
+
+        override var wantsUpdateLayer: Bool { true }
+        override func updateLayer() {
+            line.strokeColor = color.withAlphaComponent(0.4).cgColor
+            let clear = color.withAlphaComponent(0).cgColor
+            let isDark = effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+            light.colors = [(isDark ? .white : color).cgColor, color.cgColor, clear, clear]
+        }
+
+        override func layout() {
+            super.layout()
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            let inset = line.lineWidth / 2
+            let path = RoundedRectangle(cornerRadius: Plate.corner - inset, style: .continuous)
+                .path(in: bounds.insetBy(dx: inset, dy: inset)).cgPath
+            for shape in [line, lightMask] + halos {
+                shape.frame = bounds
+                shape.path = path
+            }
+            glow.frame = bounds
+            let side = hypot(bounds.width, bounds.height) + 24
+            light.bounds = CGRect(x: 0, y: 0, width: side, height: side)
+            light.position = CGPoint(x: bounds.midX, y: bounds.midY)
+            CATransaction.commit()
+        }
+
+        // Animations are dropped when the view leaves its window.
+        override func viewDidMoveToWindow() { if window != nil { animate() } }
+
+        private func animate() {
+            light.removeAllAnimations()
+            line.removeAllAnimations()
+            glow.isHidden = !isAnimated
+            guard isAnimated else { return }
+            let draw = CABasicAnimation(keyPath: "strokeEnd")
+            draw.fromValue = 0
+            draw.duration = 0.9
+            draw.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            line.add(draw, forKey: "draw")
+            let turn = CABasicAnimation(keyPath: "transform.rotation.z")
+            turn.fromValue = 0
+            turn.toValue = -2 * Double.pi
+            turn.duration = 5
+            turn.repeatCount = .infinity
+            turn.isRemovedOnCompletion = false
+            turn.preferredFrameRateRange = CAFrameRateRange(minimum: 24, maximum: 60, preferred: 30)
+            light.add(turn, forKey: "turn")
+            pace()
+        }
+
+        /// Stops the light where it is, or lets it go on from there.
+        private func pace() {
+            glow.opacity = isMoving ? 1 : 0.35
+            guard isMoving == (light.speed == 0) else { return }
+            if isMoving {
+                let stoppedAt = light.timeOffset
+                light.speed = 1
+                light.timeOffset = 0
+                light.beginTime = 0
+                light.beginTime = light.convertTime(CACurrentMediaTime(), from: nil) - stoppedAt
+            } else {
+                let now = light.convertTime(CACurrentMediaTime(), from: nil)
+                light.speed = 0
+                light.timeOffset = now
+            }
+        }
+    }
+}
+
 /// A piece of the tile's edge that ends at `head`, counted in laps.
 private struct Comet: Shape {
     var head: Double

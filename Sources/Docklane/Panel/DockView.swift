@@ -163,6 +163,7 @@ struct DockView: View {
             badge: badge ? engine.badges[window.bundleID] : nil,
             isPlayingAudio: badge && engine.isPlayingAudio(window),
             isBusy: engine.busyWindows.contains(window.id),
+            follow: engine.follows[window.id],
             metrics: metrics,
             edge: edge,
             usableFrame: usable
@@ -173,6 +174,7 @@ struct DockView: View {
     private func groupTile(_ stack: DockOrdering.Stack, isOpen: Bool, carriers: Set<WindowNumber>, metrics: PanelMetrics,
                            edge: PanelEdge, order: [WindowNumber], usable: CGRect) -> some View {
         let window = engine.lastUsed(of: stack.windows)
+        let follows = isOpen ? [] : stack.windows.compactMap { engine.follows[$0.id] }
         return draggable(WindowTile(
             window: window,
             image: engine.thumbnails[window.id],
@@ -182,6 +184,7 @@ struct DockView: View {
             badge: isOpen ? nil : engine.badges[window.bundleID],
             isPlayingAudio: !isOpen && engine.isPlayingAudio(window),
             isBusy: !isOpen && stack.windows.contains { engine.busyWindows.contains($0.id) },
+            follow: follows.first { $0.quietSince != nil } ?? follows.first,
             metrics: metrics,
             edge: edge,
             usableFrame: usable,

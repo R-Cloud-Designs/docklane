@@ -26,6 +26,8 @@ struct WindowTile: View {
     var isPlayingAudio = false
     /// Its picture keeps changing (a build, an assistant at work).
     var isBusy = false
+    /// The user keeps an eye on it.
+    var follow: Follow?
     let metrics: PanelMetrics
     let edge: PanelEdge
     /// Screen area outside the panel, for "Fill Screen".
@@ -60,10 +62,19 @@ struct WindowTile: View {
             .frame(width: size.width, height: size.height)
             .background(shape.fill(plateFill))
             .background { if group?.isOpen == false { NextInStack() } }
-            .overlay { if isCalling && !isFocused { RunningLight() } }
+            .overlay {
+                if isCalling && !isFocused {
+                    RunningLight()
+                } else if follow != nil {
+                    FollowLight(color: isFocused ? .white : .controlAccentColor, isMoving: isBusy)
+                        .allowsHitTesting(false)
+                        .transition(.opacity)
+                }
+            }
             .overlay { if isKeyboardSelected { shape.strokeBorder(.primary, lineWidth: 3) } }
             .anchorPreference(key: FocusedTile.self, value: .bounds) { isFocused ? $0 : nil }
             .animation(Motion.settle(reduceMotion), value: isCalling)
+            .animation(Motion.settle(reduceMotion), value: follow == nil)
             .animation(Motion.settle(reduceMotion), value: window.isMinimized)
             .animation(Motion.quick(reduceMotion), value: isHovered)
             .animation(Motion.quick(reduceMotion), value: isFocused)
@@ -81,12 +92,12 @@ struct WindowTile: View {
             }
             .onTapGesture(perform: activate)
             .contextMenu { menu }
-            .help(title)
+            .help(followText(.wide).map { "\(title)\n\($0)" } ?? title)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(group.map { Text(verbatim: "\(window.appName), \(String(localized: "\($0.count) windows"))") }
                 ?? Text(verbatim: window.title.isEmpty ? window.appName : "\(window.appName), \(title)"))
-            .accessibilityValue(isCalling ? Text("Needs attention")
-                : window.isMinimized ? Text("Minimized") : (isFocused ? Text("Active") : Text(verbatim: "")))
+            .accessibilityValue(followText(.wide).map { Text(verbatim: $0) } ?? (isCalling ? Text("Needs attention")
+                : window.isMinimized ? Text("Minimized") : (isFocused ? Text("Active") : Text(verbatim: ""))))
             .accessibilityAddTraits(.isButton)
             .accessibilityAction(.default) { if let group, !group.isOpen { group.open() } else { activate() } }
     }
@@ -130,17 +141,29 @@ struct WindowTile: View {
                     .font(.system(size: metrics.fontSize, weight: .semibold))
                     .foregroundStyle(ink)
                     .lineLimit(1)
-                if metrics.isSmall, let information {
-                    Text(verbatim: information)
-                        .font(.system(size: metrics.fontSize - 1, weight: .medium))
-                        .foregroundStyle(ink.opacity(0.75))
-                        .lineLimit(1)
+                if metrics.isSmall {
+                    Group {
+                        if let follow {
+                            if follow.quietSince == nil { time(of: follow) } else { ticking { Text(verbatim: followText(.narrow) ?? "") } }
+                        } else if let information {
+                            Text(verbatim: information)
+                        }
+                    }
+                    .font(.system(size: metrics.fontSize - 1, weight: .medium))
+                    .foregroundStyle(ink.opacity(0.75))
+                    .lineLimit(1)
                 }
             }
             .opacity(metrics.isSmall || settings.alwaysShowTitles || isHovered || isFocused || isCalling ? 1 : 0)
             Spacer(minLength: 0)
             if isPlayingAudio { SoundBars(color: isFocused ? .white : .labelColor).frame(width: 15, height: 13) }
             if let badge { BadgeView(text: badge) }
+            if let follow, !metrics.isSmall {
+                time(of: follow)
+                    .font(.system(size: metrics.fontSize - 1, weight: .semibold))
+                    .foregroundStyle(ink.opacity(0.8))
+                    .fixedSize()
+            }
             if let group {
                 Text(verbatim: group.count.formatted())
                     .font(.system(size: metrics.fontSize - 1, weight: .semibold).monospacedDigit())
@@ -156,6 +179,33 @@ struct WindowTile: View {
         }
         .padding(.horizontal, 8)
         .opacity(isDimmed ? 0.8 : 1)
+    }
+
+    /// Keeps `elapsed` up to date.
+    private func ticking(@ViewBuilder _ text: @escaping () -> some View) -> some View {
+        TimelineView(.periodic(from: follow?.quietSince ?? follow?.start ?? .now, by: 10)) { _ in text() }
+    }
+
+    private func time(of follow: Follow) -> some View {
+        ticking {
+            HStack(spacing: 4) {
+                Image(systemName: "eye.fill").imageScale(.small)
+                Text(verbatim: Self.elapsed(since: follow.quietSince ?? follow.start, .narrow)).monospacedDigit()
+            }
+        }
+    }
+
+    private func followText(_ width: Duration.UnitsFormatStyle.UnitWidth) -> String? {
+        guard let follow else { return nil }
+        if let quiet = follow.quietSince { return String(localized: "Quiet for \(Self.elapsed(since: quiet, width))") }
+        return String(localized: "Following for \(Self.elapsed(since: follow.start, width))")
+    }
+
+    private static func elapsed(since start: Date, _ width: Duration.UnitsFormatStyle.UnitWidth) -> String {
+        let seconds = max(0, Int(Date().timeIntervalSince(start)))
+        let units: Set<Duration.UnitsFormatStyle.Unit> = seconds < 60 ? [.seconds] : [.hours, .minutes]
+        return Duration.seconds(seconds < 60 ? seconds / 10 * 10 : seconds)
+            .formatted(.units(allowed: units, width: width, fractionalPart: .hide(rounded: .down)))
     }
 
     /// The most useful fact about the window, for small tiles.
@@ -218,7 +268,10 @@ struct WindowTile: View {
                 settings.togglePinned(window.bundleID)
             }
         }
-        if group == nil { windowMenu }
+        if group == nil {
+            Button(follow == nil ? "Follow" : "Stop Following") { WindowEngine.shared.toggleFollow(window) }
+            windowMenu
+        }
         if !window.bundleID.isEmpty {
             Button(isPrivate ? "Stop Blurring This App" : "Blur This App's Previews") { settings.togglePrivate(window.bundleID) }
         }
