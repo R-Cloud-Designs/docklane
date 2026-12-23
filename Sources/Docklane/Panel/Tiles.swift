@@ -24,9 +24,6 @@ struct WindowTile: View {
     let usableFrame: CGRect
 
     @State private var isHovered = false
-    /// What is new in the picture, as it was when the pointer came.
-    @State private var changes: [CGRect] = []
-    @State private var hoverStart = Date.distantFuture
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var settings: AppSettings { .shared }
 
@@ -61,16 +58,7 @@ struct WindowTile: View {
             .contentShape(Rectangle())
             .onHover { isInside in
                 isHovered = isInside
-                guard isInside else {
-                    // Passing over a tile is not looking at it.
-                    if Date().timeIntervalSince(hoverStart) > 1 { WindowEngine.shared.looked(at: window) }
-                    hoverStart = .distantFuture
-                    changes = []
-                    return PeekController.shared.hoverEnded(window)
-                }
-                hoverStart = Date()
-                changes = metrics.isSmall ? [] : WindowEngine.shared.changedAreas(window)
-                PeekController.shared.hoverBegan(window)
+                if isInside { PeekController.shared.hoverBegan(window) } else { PeekController.shared.hoverEnded(window) }
             }
             .onTapGesture(perform: activate)
             .contextMenu { menu }
@@ -99,7 +87,6 @@ struct WindowTile: View {
         let shape = RoundedRectangle(cornerRadius: Plate.corner - PanelMetrics.pictureInset, style: .continuous)
         return content(size)
             .frame(width: size.width, height: size.height)
-            .overlay { if !changes.isEmpty { ChangeSpotlight(areas: changes).transition(.opacity) } }
             .clipShape(shape)
             .overlay(shape.strokeBorder(.primary.opacity(0.14), lineWidth: 0.5))
             .overlay(alignment: .topLeading) {

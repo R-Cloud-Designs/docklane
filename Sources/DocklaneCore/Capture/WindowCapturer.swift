@@ -7,12 +7,10 @@ import ScreenCaptureKit
 public struct WindowImage: @unchecked Sendable {
     public let cgImage: CGImage
     public let fingerprint: UInt64
-    public let grid: PictureGrid?
 
     public init(_ cgImage: CGImage) {
         self.cgImage = cgImage
         self.fingerprint = ImageFingerprint.of(cgImage)
-        self.grid = PictureGrid(cgImage)
     }
 
     public var size: CGSize { CGSize(width: cgImage.width, height: cgImage.height) }

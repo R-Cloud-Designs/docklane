@@ -55,11 +55,6 @@ final class WindowEngine {
     @ObservationIgnored private var recentAppPIDs: [pid_t] = []
     @ObservationIgnored private let capturer = WindowCapturer()
     @ObservationIgnored private var fingerprints: [WindowNumber: UInt64] = [:]
-    /// Each thumbnail as a grid, and as it was when the user last looked at the window.
-    @ObservationIgnored private var grids: [WindowNumber: PictureGrid] = [:]
-    @ObservationIgnored private var seenGrids: [WindowNumber: PictureGrid] = [:]
-    /// Windows the user just left: their next picture is what was last seen.
-    @ObservationIgnored private var justSeen: Set<WindowNumber> = []
     /// When each thumbnail was last taken.
     @ObservationIgnored private var captureDates: [WindowNumber: Date] = [:]
     /// How long each thumbnail stays good (see `CaptureCadence`).
@@ -183,9 +178,6 @@ final class WindowEngine {
             captureIntervals[window.id] = nil
             captureFailures[window.id] = nil
             busyWindows.remove(window.id)
-            grids[window.id] = nil
-            seenGrids[window.id] = nil
-            justSeen.remove(window.id)
             attention.closed(window.id)
         }
         if AppSettings.shared.callForAttention { attention.arranged(WindowCatalog.frontToBack(snapshot)) }
@@ -276,7 +268,6 @@ final class WindowEngine {
         guard focused != focusedWindow else { return }
         let previous = focusedWindow
         focusedWindow = focused
-        if let previous { justSeen.insert(previous) }
         attention.opened(focused, app: NSWorkspace.shared.frontmostApplication?.bundleIdentifier)
         if let focused {
             recentWindows.focused(focused)
@@ -383,28 +374,10 @@ final class WindowEngine {
             if !changed { busy.remove(id) } else if captureIntervals[id] == CaptureCadence.fastest { busy.insert(id) }
             captureIntervals[id] = CaptureCadence.next(after: captureIntervals[id], changed: changed)
             attention.captured(id, changed: changed, ignored: id == focusedWindow || playing.contains(id), at: now)
-            if changed { grids[id] = image.grid }
-            let seen = justSeen.remove(id) != nil || id == focusedWindow || seenGrids[id] == nil
-            if seen { seenGrids[id] = grids[id] }
             guard changed else { continue }
             fingerprints[id] = image.fingerprint
             thumbnails[id] = NSImage(cgImage: image.cgImage, size: image.size)
         }
-    }
-
-    // MARK: - What changed
-
-    /// Parts of the window's picture that are new since the user last looked at it.
-    func changedAreas(_ window: DockWindow) -> [CGRect] {
-        guard AppSettings.shared.showChanges, window.id != focusedWindow, !window.isMinimized,
-              !AppSettings.shared.isPrivate(window.bundleID),
-              let old = seenGrids[window.id], let new = grids[window.id] else { return [] }
-        return PictureChanges.areas(from: old, to: new)
-    }
-
-    func looked(at window: DockWindow) {
-        seenGrids[window.id] = grids[window.id]
-        justSeen.insert(window.id)
     }
 
     // MARK: - Badges

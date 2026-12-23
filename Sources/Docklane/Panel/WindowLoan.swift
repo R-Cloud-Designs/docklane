@@ -35,7 +35,6 @@ final class WindowLoan {
     private var endedAt = Date.distantPast
     private let capturer = WindowCapturer()
     private let fader = PictureFader()
-    private let changes = ChangeOverlay()
 
     /// Docklane is passing the keyboard back and forth: focus changes are not the user's.
     private(set) var isHandingOver = false
@@ -145,18 +144,6 @@ final class WindowLoan {
         handedOver()
         ticksOutside = 0
         watch()
-        showChanges(in: window)
-    }
-
-    /// Lights up what is new, once the picture over the window is gone.
-    private func showChanges(in window: DockWindow) {
-        let areas = WindowEngine.shared.changedAreas(window)
-        guard !areas.isEmpty else { return }
-        Task {
-            try? await Task.sleep(for: .milliseconds(120))
-            guard loan?.window.id == window.id, worker == nil else { return }
-            changes.show(areas, over: WindowActions.liveCocoaFrame(of: window))
-        }
     }
 
     private func turnBack(_ next: Loan) {
@@ -191,7 +178,6 @@ final class WindowLoan {
         let mine = Self.windowsOnScreen().filter { $0.pid == loan.window.pid }
         guard let current = mine.first(where: { $0.id == loan.window.id }) else {  // closed or minimized
             watcher?.invalidate()
-            changes.hide()
             self.loan = nil
             wanted = nil
             return
@@ -224,7 +210,6 @@ final class WindowLoan {
     private func giveBack() async -> DockWindow? {
         guard let loan else { return nil }
         watcher?.invalidate()
-        changes.hide()
         let window = loan.window
         let focused = AccessibilityInspector.focusedWindowNumber() ?? WindowEngine.shared.focusedWindow
         let isInUse = chosen == window.id || focused == window.id
@@ -255,7 +240,6 @@ final class WindowLoan {
             if chosen != window.id { await WindowFocuser.stack(covering, on: window) }
         }
         handedOver()
-        if Date().timeIntervalSince(loan.arrival) > 1 { WindowEngine.shared.looked(at: window) }
         endedAt = Date()
         self.loan = nil
         return owner

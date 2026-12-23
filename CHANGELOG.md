@@ -21,9 +21,6 @@ All notable changes to Docklane are listed here. The format follows
 - Tiles that call: an orange light runs around a tile, then a thin line stays, when its app gets something
   unread or when a window that was busy for a while comes to rest, until you open it. Not during
   calls; can be turned off in Settings → Appearance
-- What changed: hovering a tile lights up the parts of its picture, and for a moment of the window
-  it opens, that are new since you last looked at the window; content that only scrolled does not count. Compared in memory on a coarse
-  grid, never saved; can be turned off in Settings → Appearance
 
 ### Changed
 

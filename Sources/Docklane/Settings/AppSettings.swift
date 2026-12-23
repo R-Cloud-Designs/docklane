@@ -47,8 +47,6 @@ final class AppSettings {
     var livePreviews: Bool { didSet { store(livePreviews, "livePreviews") } }
     /// Tiles with news stand out until the window is opened (see `Attention`).
     var callForAttention: Bool { didSet { store(callForAttention, "callForAttention") } }
-    /// Hovering a tile lights up what is new in its picture (see `PictureChanges`).
-    var showChanges: Bool { didSet { store(showChanges, "showChanges") } }
     var showAudioIndicator: Bool { didSet { store(showAudioIndicator, "showAudioIndicator") } }
     var panelCurrentDesktopOnly: Bool { didSet { store(panelCurrentDesktopOnly, "panelCurrentDesktopOnly") } }
     var switcherCurrentDesktopOnly: Bool { didSet { store(switcherCurrentDesktopOnly, "switcherCurrentDesktopOnly") } }
@@ -108,7 +106,6 @@ final class AppSettings {
             "peekDelay": 0.6,
             "livePreviews": true,
             "callForAttention": true,
-            "showChanges": true,
             "showAudioIndicator": true,
             "panelCurrentDesktopOnly": false,
             "switcherCurrentDesktopOnly": false,
@@ -140,7 +137,6 @@ final class AppSettings {
         peekDelay = defaults.double(forKey: "peekDelay")
         livePreviews = defaults.bool(forKey: "livePreviews")
         callForAttention = defaults.bool(forKey: "callForAttention")
-        showChanges = defaults.bool(forKey: "showChanges")
         showAudioIndicator = defaults.bool(forKey: "showAudioIndicator")
         panelCurrentDesktopOnly = defaults.bool(forKey: "panelCurrentDesktopOnly")
         switcherCurrentDesktopOnly = defaults.bool(forKey: "switcherCurrentDesktopOnly")
