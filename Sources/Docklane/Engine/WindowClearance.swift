@@ -33,7 +33,7 @@ final class WindowClearance {
 
         for window in windows where window.isOnScreen && !window.isMinimized && window.space == .current {
             if let onlyPID, window.pid != onlyPID { continue }
-            guard lastAdjusted[window.id] == nil else { continue }
+            guard lastAdjusted[window.id] == nil, WindowLoan.shared.home(of: window.id) == nil else { continue }
 
             // WindowServer bounds are top-left based; convert to Cocoa (bottom-left).
             let frame = CGRect(x: window.bounds.minX, y: mainHeight - window.bounds.maxY,

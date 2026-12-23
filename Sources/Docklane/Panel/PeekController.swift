@@ -58,7 +58,8 @@ final class PeekController {
         })
     }
 
-    func hoverBegan(_ window: DockWindow) {
+    /// `tile`: the tile on the screen (Cocoa coordinates).
+    func hoverBegan(_ window: DockWindow, tile: CGRect? = nil) {
         guard AppSettings.shared.peekEnabled else { return }
         watchContextMenus()
         guard !menuIsOpen else { return }
@@ -66,14 +67,15 @@ final class PeekController {
         pending?.cancel()
         // Already peeking: move to the new tile at once; otherwise wait for the delay. While a
         // window is out, the pointer may only cross this tile on its way to that window.
-        let delay = WindowLoan.shared.isOut ? 0.18 : panel?.isVisible == true ? 0 : AppSettings.shared.peekDelay
+        let delay = WindowLoan.shared.isWarm ? 0.15 : panel?.isVisible == true ? 0 : AppSettings.shared.peekDelay
         pending = Task { [weak self] in
             if delay > 0 { try? await Task.sleep(for: .seconds(delay)) }
             guard !Task.isCancelled, self?.hovered == window.id, self?.menuIsOpen == false else { return }
             if WindowLoan.canLend(window) {
                 self?.hidePreview()
-                Task { await WindowLoan.shared.begin(window) }
+                WindowLoan.shared.begin(window, from: tile)
             } else {
+                Task { await WindowLoan.shared.end() }
                 await self?.show(window)
             }
         }
