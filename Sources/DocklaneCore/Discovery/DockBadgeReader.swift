@@ -9,22 +9,16 @@ public enum DockBadgeReader {
         guard let dock = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.dock").first else {
             return [:]
         }
-        // Dock items carry the app's display name; map names back to running apps.
-        let bundleByName = Dictionary(
-            AppDirectory.shared.regularApps.values.filter { !$0.name.isEmpty && !$0.bundleID.isEmpty }
-                .map { ($0.name, $0.bundleID) },
-            uniquingKeysWith: { first, _ in first }
-        )
-
         var badges: [String: String] = [:]
         let root = AccessibilityInspector.application(dock.processIdentifier)
         for list in AccessibilityInspector.children(root) {
             for item in AccessibilityInspector.children(list) {
                 guard AccessibilityInspector.string(item, kAXSubroleAttribute) == "AXApplicationDockItem",
-                      let name = AccessibilityInspector.string(item, kAXTitleAttribute),
                       let badge = AccessibilityInspector.string(item, "AXStatusLabel"),
                       !badge.isEmpty,
-                      let bundleID = bundleByName[name]
+                      // Not the title: names can differ (WhatsApp's starts with an invisible mark).
+                      let url = AccessibilityInspector.copyValue(item, kAXURLAttribute) as? URL,
+                      let bundleID = Bundle(url: url)?.bundleIdentifier
                 else { continue }
                 badges[bundleID] = badge
             }

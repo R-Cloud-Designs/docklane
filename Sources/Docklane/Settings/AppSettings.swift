@@ -41,6 +41,8 @@ final class AppSettings {
     var peekDelay: Double { didSet { store(peekDelay, "peekDelay") } }
     /// Previews follow their windows closely instead of every 30 seconds.
     var livePreviews: Bool { didSet { store(livePreviews, "livePreviews") } }
+    /// Tiles with news grow until the window is opened (see `Attention`).
+    var callForAttention: Bool { didSet { store(callForAttention, "callForAttention") } }
     var showAudioIndicator: Bool { didSet { store(showAudioIndicator, "showAudioIndicator") } }
     var panelCurrentDesktopOnly: Bool { didSet { store(panelCurrentDesktopOnly, "panelCurrentDesktopOnly") } }
     var switcherCurrentDesktopOnly: Bool { didSet { store(switcherCurrentDesktopOnly, "switcherCurrentDesktopOnly") } }
@@ -97,6 +99,7 @@ final class AppSettings {
             "peekEnabled": true,
             "peekDelay": 0.6,
             "livePreviews": true,
+            "callForAttention": true,
             "showAudioIndicator": true,
             "panelCurrentDesktopOnly": false,
             "switcherCurrentDesktopOnly": false,
@@ -125,6 +128,7 @@ final class AppSettings {
         peekEnabled = defaults.bool(forKey: "peekEnabled")
         peekDelay = defaults.double(forKey: "peekDelay")
         livePreviews = defaults.bool(forKey: "livePreviews")
+        callForAttention = defaults.bool(forKey: "callForAttention")
         showAudioIndicator = defaults.bool(forKey: "showAudioIndicator")
         panelCurrentDesktopOnly = defaults.bool(forKey: "panelCurrentDesktopOnly")
         switcherCurrentDesktopOnly = defaults.bool(forKey: "switcherCurrentDesktopOnly")

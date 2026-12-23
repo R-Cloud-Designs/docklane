@@ -12,6 +12,8 @@ struct WindowTile: View {
     let customLabel: String?
     let isFocused: Bool
     var isKeyboardSelected = false
+    /// Has news: larger, with an orange ring and a bell, until the window is opened.
+    var isCalling = false
     let badge: String?
     var isPlayingAudio = false
     let metrics: PanelMetrics
@@ -29,7 +31,8 @@ struct WindowTile: View {
     private var isPrivate: Bool { settings.isPrivate(window.bundleID) }
 
     var body: some View {
-        let size = metrics.tileSize(imageSize: image?.size, edge: edge)
+        let restingSize = metrics.tileSize(imageSize: image?.size, edge: edge)
+        let size = isCalling ? PanelMetrics.callingSize(restingSize, edge: edge) : restingSize
         let shape = RoundedRectangle(cornerRadius: corner, style: .continuous)
 
         content(size)
@@ -43,6 +46,9 @@ struct WindowTile: View {
                 } else if isFocused {
                     shape.strokeBorder(Color.accentColor, lineWidth: 4)
                         .shadow(color: Color.accentColor.opacity(0.8), radius: 8)
+                } else if isCalling {
+                    shape.strokeBorder(.orange, lineWidth: 4)
+                        .shadow(color: .orange.opacity(0.8), radius: 8)
                 }
             }
             .overlay(alignment: .bottom) {
@@ -55,6 +61,7 @@ struct WindowTile: View {
             }
             .overlay(alignment: .topLeading) {
                 HStack(spacing: 4) {
+                    if isCalling { BellChip() }
                     if settings.labelOtherDesktops, let label = SpaceChip.label(for: window.space) {
                         SpaceChip(text: label.text, systemImage: label.symbol)
                     }
@@ -77,7 +84,8 @@ struct WindowTile: View {
             .overlay(alignment: .topTrailing) {
                 if let badge { BadgeView(text: badge) }
             }
-            .dimmed(window.isMinimized)
+            .dimmed(window.isMinimized && !isCalling)
+            .animation(reduceMotion ? nil : .snappy, value: isCalling)
             .scaleEffect(isHovered && !reduceMotion ? 1.03 : 1)
             // No margin toward the screen edge (the panel's minimal edge gap is the distance),
             // except inside a background, so tiles don't touch its border.
@@ -92,7 +100,8 @@ struct WindowTile: View {
             .help(title)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text(verbatim: window.title.isEmpty ? window.appName : "\(window.appName), \(title)"))
-            .accessibilityValue(window.isMinimized ? Text("Minimized") : (isFocused ? Text("Active") : Text(verbatim: "")))
+            .accessibilityValue(isCalling ? Text("Needs attention")
+                : window.isMinimized ? Text("Minimized") : (isFocused ? Text("Active") : Text(verbatim: "")))
             .accessibilityAddTraits(.isButton)
             .accessibilityAction(.default, activate)
     }
@@ -284,6 +293,17 @@ struct AudioChip: View {
             .environment(\.colorScheme, .dark)
             .accessibilityLabel(Text("Playing audio"))
             .help("Playing audio")
+    }
+}
+
+/// Bell chip on a tile that calls for attention.
+struct BellChip: View {
+    var body: some View {
+        Image(systemName: "bell.fill")
+            .font(.system(size: 11, weight: .bold))
+            .foregroundStyle(.black)
+            .padding(6)
+            .background(Circle().fill(.orange))
     }
 }
 

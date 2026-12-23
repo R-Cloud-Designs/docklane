@@ -9,10 +9,19 @@ public enum AudioActivity {
     public static func playingBundleIDs() -> Set<String> {
         guard #available(macOS 14.2, *) else { return [] }
         var result = Set<String>()
-        for process in processObjects() where isRunningOutput(process) {
+        for process in processObjects() where isRunning(process, kAudioProcessPropertyIsRunningOutput) {
             if let bundleID = bundleID(of: process), !bundleID.isEmpty { result.insert(bundleID) }
         }
         return result
+    }
+
+    /// Whether one process both listens to a microphone and plays sound, as in a call
+    /// (dictation only listens).
+    public static func isInCall() -> Bool {
+        guard #available(macOS 14.2, *) else { return false }
+        return processObjects().contains {
+            isRunning($0, kAudioProcessPropertyIsRunningInput) && isRunning($0, kAudioProcessPropertyIsRunningOutput)
+        }
     }
 
     /// True if `appBundleID` or one of its helpers is in `playing`. Pure, unit tested.
@@ -39,9 +48,9 @@ public enum AudioActivity {
     }
 
     @available(macOS 14.2, *)
-    private static func isRunningOutput(_ process: AudioObjectID) -> Bool {
+    private static func isRunning(_ process: AudioObjectID, _ direction: AudioObjectPropertySelector) -> Bool {
         var address = AudioObjectPropertyAddress(
-            mSelector: kAudioProcessPropertyIsRunningOutput,
+            mSelector: direction,
             mScope: kAudioObjectPropertyScopeGlobal,
             mElement: kAudioObjectPropertyElementMain
         )

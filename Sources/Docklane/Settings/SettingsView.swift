@@ -71,6 +71,10 @@ private struct AppearanceSettings: View {
                         .help("Only while the panel is always visible.")
                 }
                 Toggle("Update previews live", isOn: $settings.livePreviews)
+                Toggle(isOn: $settings.callForAttention) {
+                    Text("Enlarge previews that need attention")
+                    Text("When an app gets something unread, or a busy window comes to rest. Not during calls.")
+                }
                 Toggle("Always show window titles", isOn: $settings.alwaysShowTitles)
                 Toggle(isOn: $settings.labelOtherDesktops) {
                     Text("Show which desktop a window is on")

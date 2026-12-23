@@ -370,6 +370,86 @@ final class CaptureGeometryTests: XCTestCase {
     }
 }
 
+final class AttentionTests: XCTestCase {
+    private let start = Date(timeIntervalSinceReferenceDate: 0)
+
+    /// Changes every second for `busy` seconds, then stays the same for `still`.
+    private func run(busy: Int, still: Int, ignored: Bool = false) -> Attention {
+        var attention = Attention()
+        for second in 0...busy {
+            attention.captured(1, changed: true, ignored: ignored, at: start.addingTimeInterval(Double(second)))
+        }
+        for second in stride(from: busy + 1, through: busy + still, by: 1) {
+            attention.captured(1, changed: false, ignored: ignored, at: start.addingTimeInterval(Double(second)))
+        }
+        return attention
+    }
+
+    func testBusyWindowCallsOnceItComesToRest() {
+        XCTAssertEqual(run(busy: 20, still: 5).calls.windows, [], "a short pause is not the end")
+        XCTAssertEqual(run(busy: 20, still: 9).calls.windows, [1])
+        XCTAssertEqual(run(busy: 5, still: 20).calls.windows, [], "too short to matter")
+        XCTAssertEqual(run(busy: 20, still: 9, ignored: true).calls.windows, [], "in use or playing")
+    }
+
+    private func placed(_ id: WindowNumber, _ bounds: CGRect, isOnScreen: Bool = true) -> DockWindow {
+        DockWindow(id: id, pid: 1, bundleID: "a", appName: "a", title: "", bounds: bounds,
+                   isOnScreen: isOnScreen, isMinimized: false)
+    }
+
+    func testOutOfSightMeansFullyCoveredOrOffScreen() {
+        let left = placed(1, CGRect(x: 0, y: 0, width: 500, height: 800))
+        let right = placed(2, CGRect(x: 500, y: 0, width: 500, height: 800))
+        let behind = placed(3, CGRect(x: 100, y: 100, width: 800, height: 600))
+        let elsewhere = placed(4, .zero, isOnScreen: false)
+        XCTAssertEqual(Attention.outOfSight([left, right, behind, elsewhere]), [3, 4], "two windows cover it together")
+        XCTAssertEqual(Attention.outOfSight([left, behind, right]), [], "partly covered")
+    }
+
+    func testCoveringABusyWindowIsNoCall() {
+        let window = placed(1, CGRect(x: 0, y: 0, width: 500, height: 500))
+        let cover = placed(2, CGRect(x: 0, y: 0, width: 900, height: 900))
+        var attention = run(busy: 20, still: 0)
+        attention.arranged([window, cover])
+        attention.arranged([cover, window])
+        attention.captured(1, changed: false, ignored: false, at: start.addingTimeInterval(40))
+        XCTAssertEqual(attention.calls.windows, [], "it only stopped drawing")
+        for second in 41...60 { attention.captured(1, changed: true, ignored: false, at: start.addingTimeInterval(Double(second))) }
+        attention.arranged([cover, window])
+        attention.captured(1, changed: false, ignored: false, at: start.addingTimeInterval(70))
+        XCTAssertEqual(attention.calls.windows, [1], "kept drawing behind the other window")
+    }
+
+    func testOpeningOrClosingEndsTheCall() {
+        var opened = run(busy: 20, still: 9)
+        opened.opened(1, app: "a")
+        XCTAssertEqual(opened.calls, Attention.Calls())
+        var closed = run(busy: 20, still: 9)
+        closed.closed(1)
+        XCTAssertEqual(closed.calls, Attention.Calls())
+    }
+
+    func testOnlyARisingBadgeOfAnotherAppCalls() {
+        func calls(_ old: [String: String], _ new: [String: String], front: String? = nil) -> Set<String> {
+            var attention = Attention()
+            attention.badgesChanged(from: old, to: new, front: front)
+            return attention.calls.apps
+        }
+        XCTAssertEqual(calls([:], ["mail": "1"]), ["mail"])
+        XCTAssertEqual(calls(["mail": "9"], ["mail": "10"]), ["mail"])
+        XCTAssertEqual(calls(["mail": "3"], ["mail": "2"]), [])
+        XCTAssertEqual(calls(["chat": "•"], ["chat": "•"]), [])
+        XCTAssertEqual(calls([:], ["mail": "1"], front: "mail"), [])
+    }
+
+    func testReadingElsewhereEndsTheCall() {
+        var attention = Attention()
+        attention.badgesChanged(from: [:], to: ["mail": "1"], front: nil)
+        attention.badgesChanged(from: ["mail": "1"], to: [:], front: nil)
+        XCTAssertEqual(attention.calls.apps, [])
+    }
+}
+
 final class LayoutMemoryTests: XCTestCase {
     func testLabelAppliesOnlyToTheSameApp() {
         var memory = LayoutMemory()

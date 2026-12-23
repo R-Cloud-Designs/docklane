@@ -2928,6 +2928,70 @@
         }
       }
     },
+    "Enlarge previews that need attention": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تكبير المعاينات التي تحتاج إلى انتباهك"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "মনোযোগ দরকার এমন প্রিভিউ বড় করুন"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ampliar las vistas previas que requieren atención"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agrandir les aperçus qui demandent votre attention"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "जिन प्रीव्यू पर ध्यान देना हो, उन्हें बड़ा करें"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Perbesar pratinjau yang perlu perhatian"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ampliar as pré-visualizações que precisam de atenção"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Увеличивать превью, требующие внимания"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "İlgi bekleyen önizlemeleri büyüt"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "放大需要关注的预览"
+          }
+        }
+      }
+    },
     "Enter a layout name to save.": {
       "localizations": {
         "ar": {
@@ -4844,6 +4908,70 @@
           "stringUnit": {
             "state": "translated",
             "value": "用键盘操作面板"
+          }
+        }
+      }
+    },
+    "Needs attention": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تحتاج إلى انتباهك"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "মনোযোগ দরকার"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Requiere atención"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Demande votre attention"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ध्यान देने की ज़रूरत है"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Perlu perhatian"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Precisa de atenção"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Требует внимания"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "İlgi bekliyor"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "需要关注"
           }
         }
       }
@@ -11692,6 +11820,70 @@
           "stringUnit": {
             "state": "translated",
             "value": "连接或断开显示器时，窗口会移到你上次使用这组显示器时的位置。撤销会把窗口放回上一次排列之前的位置：来自面板或键盘的移动、打开的布局或显示器变化。"
+          }
+        }
+      }
+    },
+    "When an app gets something unread, or a busy window comes to rest. Not during calls.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "عند وصول شيء غير مقروء إلى تطبيق، أو عندما تهدأ نافذة كانت نشطة. ليس أثناء المكالمات."
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "কোনো অ্যাপে অপঠিত কিছু এলে, বা ব্যস্ত উইন্ডো থেমে গেলে। কল চলাকালীন নয়।"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cuando una app recibe algo sin leer o una ventana activa se detiene. No durante las llamadas."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quand une app reçoit un élément non lu ou qu’une fenêtre active s’arrête. Pas pendant les appels."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "जब किसी ऐप में कुछ अपठित आए, या कोई व्यस्त विंडो रुक जाए। कॉल के दौरान नहीं।"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saat aplikasi menerima sesuatu yang belum dibaca, atau jendela yang sibuk berhenti. Tidak selama panggilan."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quando um app recebe algo não lido ou uma janela ativa para. Não durante chamadas."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Когда в приложении появляется непрочитанное или активное окно затихает. Не во время звонков."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bir uygulamaya okunmamış bir şey geldiğinde veya hareketli bir pencere durduğunda. Görüşmeler sırasında değil."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当应用有未读内容，或忙碌的窗口停下来时。通话期间不会放大。"
           }
         }
       }

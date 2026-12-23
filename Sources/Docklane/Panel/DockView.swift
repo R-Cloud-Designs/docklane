@@ -111,6 +111,7 @@ struct DockView: View {
             customLabel: engine.label(for: window),
             isFocused: engine.focusedWindow == window.id,
             isKeyboardSelected: PanelController.shared.navigationSelection == window.id,
+            isCalling: engine.isCalling(window, carriesBadge: badge),
             badge: badge ? engine.badges[window.bundleID] : nil,
             isPlayingAudio: badge && engine.isPlayingAudio(window),
             metrics: metrics,

@@ -23,6 +23,14 @@ final class WindowEngine {
     /// Space ids, most recently shown first (for the desktop switcher).
     @ObservationIgnored private(set) var recentSpaces: [UInt64] = []
     private(set) var badges: [String: String] = [:]
+    /// Apps and windows with news the user has not opened yet.
+    private(set) var calls = Attention.Calls()
+    @ObservationIgnored private var attention = Attention() {
+        didSet { if attention.calls != calls { calls = attention.calls } }
+    }
+    @ObservationIgnored private var hasReadBadges = false
+    /// Calls wait while the user is in an audio or video call.
+    private(set) var isInCall = false
     /// Bundle identifiers of processes playing sound (helpers included).
     private(set) var audioBundles: Set<String> = []
     private(set) var memory: LayoutMemory
@@ -167,7 +175,9 @@ final class WindowEngine {
             captureDates[window.id] = nil
             captureIntervals[window.id] = nil
             captureFailures[window.id] = nil
+            attention.closed(window.id)
         }
+        if AppSettings.shared.callForAttention { attention.arranged(WindowCatalog.frontToBack(snapshot)) }
         if !vanished.isEmpty { scheduleMemoryRelief() }
         // Windows that vanished while their app keeps running were closed: forget their
         // manual position and label so a reused window number can't inherit them.
@@ -203,12 +213,21 @@ final class WindowEngine {
     }
 
     private func refreshAudio() {
-        let playing = AppSettings.shared.showAudioIndicator ? AudioActivity.playingBundleIDs() : []
+        let settings = AppSettings.shared
+        let playing = settings.showAudioIndicator || settings.callForAttention ? AudioActivity.playingBundleIDs() : []
         if playing != audioBundles { audioBundles = playing }
+        let inCall = settings.callForAttention && AudioActivity.isInCall()
+        if inCall != isInCall { isInCall = inCall }
     }
 
     func isPlayingAudio(_ window: DockWindow) -> Bool {
-        AudioActivity.isPlaying(window.bundleID, in: audioBundles)
+        AppSettings.shared.showAudioIndicator && AudioActivity.isPlaying(window.bundleID, in: audioBundles)
+    }
+
+    /// `carriesBadge`: whether this tile shows its app's badge.
+    func isCalling(_ window: DockWindow, carriesBadge: Bool) -> Bool {
+        guard AppSettings.shared.callForAttention, !isInCall else { return false }
+        return calls.windows.contains(window.id) || (carriesBadge && calls.apps.contains(window.bundleID))
     }
 
     /// Windows a panel on `screenFrame` shows. With several displays each panel shows the
@@ -245,6 +264,7 @@ final class WindowEngine {
         guard focused != focusedWindow else { return }
         let previous = focusedWindow
         focusedWindow = focused
+        attention.opened(focused, app: NSWorkspace.shared.frontmostApplication?.bundleIdentifier)
         if let focused {
             recentWindows.focused(focused)
         }
@@ -341,10 +361,12 @@ final class WindowEngine {
     private func apply(_ images: [WindowNumber: WindowImage]) {
         let live = Set(windows.map(\.id))
         let now = Date()
+        let playing = Set(windows.filter { AudioActivity.isPlaying($0.bundleID, in: audioBundles) }.map(\.id))
         for id in images.keys where live.contains(id) { captureDates[id] = now }
         for (id, image) in images where live.contains(id) {
             let changed = fingerprints[id] != image.fingerprint || thumbnails[id]?.size != image.size
             captureIntervals[id] = CaptureCadence.next(after: captureIntervals[id], changed: changed)
+            attention.captured(id, changed: changed, ignored: id == focusedWindow || playing.contains(id), at: now)
             guard changed else { continue }
             fingerprints[id] = image.fingerprint
             thumbnails[id] = NSImage(cgImage: image.cgImage, size: image.size)
@@ -356,6 +378,11 @@ final class WindowEngine {
     private func refreshBadges() {
         guard !isPaused else { return }
         let latest = DockBadgeReader.badges()
+        // What was unread before Docklane started is no news.
+        if hasReadBadges {
+            attention.badgesChanged(from: badges, to: latest, front: NSWorkspace.shared.frontmostApplication?.bundleIdentifier)
+        }
+        hasReadBadges = true
         if latest != badges { badges = latest }
     }
 

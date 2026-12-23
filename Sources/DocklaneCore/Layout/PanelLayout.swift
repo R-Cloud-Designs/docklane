@@ -77,6 +77,15 @@ public struct PanelMetrics: Equatable, Sendable {
         }
         return CGSize(width: (tileHeight / ratio).rounded(), height: tileHeight)
     }
+
+    /// A tile that calls for attention grows along the edge; across it the panel has no room.
+    public static let callingScale: CGFloat = 1.35
+
+    public static func callingSize(_ size: CGSize, edge: PanelEdge) -> CGSize {
+        edge.isVertical
+            ? CGSize(width: size.width, height: (size.height * callingScale).rounded())
+            : CGSize(width: (size.width * callingScale).rounded(), height: size.height)
+    }
 }
 
 /// Where the panel goes on one screen (Cocoa coordinates, origin bottom-left).

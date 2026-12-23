@@ -13,6 +13,9 @@ All notable changes to Docklane are listed here. The format follows
 - Live previews: a thumbnail follows its window about every second while the content changes and
   slows down to every 4 seconds while it stands still (was: every 30 seconds). Off in Low Power
   Mode, and can be turned off in Settings → Appearance
+- Tiles that call: a preview grows, with an orange ring and a bell, when its app gets something
+  unread or when a window that was busy for a while comes to rest, until you open it. Not during
+  calls; can be turned off in Settings → Appearance
 
 ### Changed
 
@@ -21,6 +24,7 @@ All notable changes to Docklane are listed here. The format follows
 
 ### Fixed
 
+- Badges are matched by app instead of by name, so apps whose names differ from the Dock's show them
 - The panel background left a wider gap at the screen edge than on its other side
 - ⌥Tab to a desktop holding an app such as Spotify brought the app to the front but stayed on
   the desktop you were in: the app reports no focused window while its desktop is hidden, and

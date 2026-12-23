@@ -86,6 +86,17 @@ public enum WindowCatalog {
         public let spaces: [SpaceInfo]
     }
 
+    /// `windows` from front to back, those off screen last. The list of every window (`.optionAll`)
+    /// comes in no such order; the on-screen list does.
+    public static func frontToBack(_ windows: [DockWindow]) -> [DockWindow] {
+        let onScreen = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
+            as? [[String: Any]] ?? []
+        let rank = Dictionary(onScreen.enumerated().compactMap { index, info in
+            (info[kCGWindowNumber as String] as? WindowNumber).map { ($0, index) }
+        }, uniquingKeysWith: { first, _ in first })
+        return windows.sorted { rank[$0.id] ?? .max < rank[$1.id] ?? .max }
+    }
+
     /// `knownMinimized`: windows that were minimized at the last snapshot; an app that
     /// doesn't answer this time keeps that state instead of its windows jumping around.
     public static func snapshot(knownMinimized: Set<WindowNumber> = []) -> Snapshot {
