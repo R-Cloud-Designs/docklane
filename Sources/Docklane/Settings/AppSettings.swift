@@ -47,6 +47,8 @@ final class AppSettings {
     var livePreviews: Bool { didSet { store(livePreviews, "livePreviews") } }
     /// Tiles with news stand out until the window is opened (see `Attention`).
     var callForAttention: Bool { didSet { store(callForAttention, "callForAttention") } }
+    /// Windows of one app share a tile in the panel.
+    var groupWindows: Bool { didSet { store(groupWindows, "groupWindows") } }
     var showAudioIndicator: Bool { didSet { store(showAudioIndicator, "showAudioIndicator") } }
     var panelCurrentDesktopOnly: Bool { didSet { store(panelCurrentDesktopOnly, "panelCurrentDesktopOnly") } }
     var switcherCurrentDesktopOnly: Bool { didSet { store(switcherCurrentDesktopOnly, "switcherCurrentDesktopOnly") } }
@@ -106,6 +108,7 @@ final class AppSettings {
             "peekDelay": 0.6,
             "livePreviews": true,
             "callForAttention": true,
+            "groupWindows": true,
             "showAudioIndicator": true,
             "panelCurrentDesktopOnly": false,
             "switcherCurrentDesktopOnly": false,
@@ -137,6 +140,7 @@ final class AppSettings {
         peekDelay = defaults.double(forKey: "peekDelay")
         livePreviews = defaults.bool(forKey: "livePreviews")
         callForAttention = defaults.bool(forKey: "callForAttention")
+        groupWindows = defaults.bool(forKey: "groupWindows")
         showAudioIndicator = defaults.bool(forKey: "showAudioIndicator")
         panelCurrentDesktopOnly = defaults.bool(forKey: "panelCurrentDesktopOnly")
         switcherCurrentDesktopOnly = defaults.bool(forKey: "switcherCurrentDesktopOnly")

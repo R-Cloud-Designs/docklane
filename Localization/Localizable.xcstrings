@@ -130,6 +130,70 @@
         }
       }
     },
+    "%lld windows": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "النوافذ: %lld"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lldটি উইন্ডো"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld ventanas"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld fenêtres"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld विंडो"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld jendela"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld janelas"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Окна: %lld"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld pencere"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 个窗口"
+          }
+        }
+      }
+    },
     "%lld windows · %lld apps": {
       "localizations": {
         "ar": {
@@ -3564,6 +3628,70 @@
           "stringUnit": {
             "state": "translated",
             "value": "已授权"
+          }
+        }
+      }
+    },
+    "Group windows of the same app": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تجميع نوافذ التطبيق نفسه"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "একই অ্যাপের উইন্ডোগুলো একত্র করুন"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agrupar las ventanas de la misma app"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Regrouper les fenêtres d’une même app"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "एक ही ऐप की विंडो का समूह बनाएँ"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kelompokkan jendela dari app yang sama"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agrupar janelas do mesmo app"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Группировать окна одного приложения"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aynı uygulamanın pencerelerini grupla"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将同一 App 的窗口分组"
           }
         }
       }
@@ -9324,6 +9452,70 @@
           "stringUnit": {
             "state": "translated",
             "value": "查看窗口、在窗口间切换，并保持你的布局。"
+          }
+        }
+      }
+    },
+    "Several windows of one app share a tile that opens when you hover over it.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تتشارك نوافذ التطبيق الواحد مربعًا يفتح عند تمرير المؤشر فوقه."
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "একই অ্যাপের একাধিক উইন্ডো একটি টাইলে থাকে, পয়েন্টার রাখলে সেটি খোলে।"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Varias ventanas de una app comparten un mosaico que se abre al pasar el puntero."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plusieurs fenêtres d’une app partagent une vignette qui s’ouvre au survol."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "एक ऐप की कई विंडो एक ही टाइल में रहती हैं, जो पॉइंटर ले जाने पर खुलती है।"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beberapa jendela dari satu app berbagi satu ubin yang terbuka saat penunjuk diarahkan ke atasnya."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Várias janelas de um app compartilham um bloco que se abre ao passar o ponteiro."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Несколько окон одного приложения занимают одну плитку, которая раскрывается при наведении."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bir uygulamanın birden çok penceresi, üzerine gelince açılan tek bir döşemeyi paylaşır."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同一 App 的多个窗口共用一个磁贴，悬停时展开。"
           }
         }
       }

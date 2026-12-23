@@ -42,6 +42,26 @@ public enum DockOrdering {
         return sortedGroups.flatMap { groups[$0.element] ?? [] }
     }
 
+    /// Windows that share a tile: those of one app, or each alone. A stack stands where the first
+    /// of its windows would.
+    public struct Stack: Equatable, Identifiable, Sendable {
+        public let id: String
+        public fileprivate(set) var windows: [DockWindow]
+    }
+
+    public static func stacks(_ windows: [DockWindow], byApp: Bool) -> [Stack] {
+        var stacks: [Stack] = []
+        for window in windows {
+            let id = byApp && !window.bundleID.isEmpty ? window.bundleID : String(window.id)
+            if let index = stacks.firstIndex(where: { $0.id == id }) {
+                stacks[index].windows.append(window)
+            } else {
+                stacks.append(Stack(id: id, windows: [window]))
+            }
+        }
+        return stacks
+    }
+
     /// The Dock shows one badge per app: the first tile of each app carries it.
     public static func badgeCarriers(_ windows: [DockWindow]) -> Set<WindowNumber> {
         var seen = Set<String>()

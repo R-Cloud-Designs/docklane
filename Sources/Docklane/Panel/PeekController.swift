@@ -25,7 +25,7 @@ final class PeekController {
     private(set) var hovered: WindowNumber?
 
     /// True while a tile's context menu is open: the preview would cover it.
-    private var menuIsOpen = false
+    private(set) var menuIsOpen = false
     private var observers: [Any] = []
 
     private init() {}

@@ -4,6 +4,14 @@ import SwiftUI
 
 // MARK: - Window tile
 
+/// The tile of several windows of one app shows the one used last, and their number. Open, it is
+/// the title above their own tiles.
+struct TileGroup {
+    let count: Int
+    let isOpen: Bool
+    let open: () -> Void
+}
+
 /// One window: its live picture with a caption under it (icon, title, state), on a plate whose
 /// colour tells the state. Small tiles are the caption alone, with a line of information.
 struct WindowTile: View {
@@ -22,17 +30,20 @@ struct WindowTile: View {
     let edge: PanelEdge
     /// Screen area outside the panel, for "Fill Screen".
     let usableFrame: CGRect
+    var group: TileGroup?
 
     @State private var isHovered = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var settings: AppSettings { .shared }
 
     private var appIcon: NSImage? { AppIcons.icon(for: window.pid) }
-    private var title: String { customLabel ?? window.displayTitle }
+    private var windowTitle: String { customLabel ?? window.displayTitle }
+    private var title: String { group == nil ? windowTitle : window.appName }
+    private var isFolded: Bool { window.isMinimized || group?.isOpen == true }
     private var isPrivate: Bool { settings.isPrivate(window.bundleID) }
 
     var body: some View {
-        let size = metrics.plateSize(imageSize: image?.size, edge: edge, isMinimized: window.isMinimized)
+        let size = metrics.plateSize(imageSize: image?.size, edge: edge, isMinimized: isFolded)
         let shape = RoundedRectangle(cornerRadius: Plate.corner, style: .continuous)
         let picture = CGSize(width: size.width - 2 * PanelMetrics.pictureInset,
                              height: size.height - PanelMetrics.pictureInset - metrics.captionHeight)
@@ -48,6 +59,7 @@ struct WindowTile: View {
         }
             .frame(width: size.width, height: size.height)
             .background(shape.fill(plateFill))
+            .background { if group?.isOpen == false { NextInStack() } }
             .overlay { if isCalling && !isFocused { RunningLight() } }
             .overlay { if isKeyboardSelected { shape.strokeBorder(.primary, lineWidth: 3) } }
             .anchorPreference(key: FocusedTile.self, value: .bounds) { isFocused ? $0 : nil }
@@ -58,17 +70,25 @@ struct WindowTile: View {
             .contentShape(Rectangle())
             .onHover { isInside in
                 isHovered = isInside
+                guard group == nil else { return }
                 if isInside { PeekController.shared.hoverBegan(window) } else { PeekController.shared.hoverEnded(window) }
+            }
+            // Passing over a group does not open it.
+            .task(id: isHovered) {
+                guard isHovered, let group, !group.isOpen else { return }
+                try? await Task.sleep(for: .milliseconds(180))
+                if !Task.isCancelled { group.open() }
             }
             .onTapGesture(perform: activate)
             .contextMenu { menu }
             .help(title)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(Text(verbatim: window.title.isEmpty ? window.appName : "\(window.appName), \(title)"))
+            .accessibilityLabel(group.map { Text(verbatim: "\(window.appName), \(String(localized: "\($0.count) windows"))") }
+                ?? Text(verbatim: window.title.isEmpty ? window.appName : "\(window.appName), \(title)"))
             .accessibilityValue(isCalling ? Text("Needs attention")
                 : window.isMinimized ? Text("Minimized") : (isFocused ? Text("Active") : Text(verbatim: "")))
             .accessibilityAddTraits(.isButton)
-            .accessibilityAction(.default, activate)
+            .accessibilityAction(.default) { if let group, !group.isOpen { group.open() } else { activate() } }
     }
 
     // MARK: Look
@@ -80,7 +100,8 @@ struct WindowTile: View {
     private var plateFill: Color {
         if isFocused { return .clear }
         if isHovered { return Plate.hovered(onBackground: settings.showBackground) }
-        return settings.showBackground ? .clear : Plate.veil
+        guard settings.showBackground else { return Plate.veil }
+        return group?.isOpen == false ? .primary.opacity(0.07) : .clear
     }
 
     private func pictureView(_ size: CGSize) -> some View {
@@ -120,6 +141,14 @@ struct WindowTile: View {
             Spacer(minLength: 0)
             if isPlayingAudio { SoundBars(color: isFocused ? .white : .labelColor).frame(width: 15, height: 13) }
             if let badge { BadgeView(text: badge) }
+            if let group {
+                Text(verbatim: group.count.formatted())
+                    .font(.system(size: metrics.fontSize - 1, weight: .semibold).monospacedDigit())
+                    .foregroundStyle(ink.opacity(0.8))
+                    .padding(.horizontal, 6)
+                    .frame(minWidth: 20, minHeight: 18)
+                    .background(Capsule().fill(ink.opacity(0.14)))
+            }
             // Not by colour alone.
             if isCalling && badge == nil {
                 Image(systemName: "bell.fill").font(.system(size: 12, weight: .bold)).foregroundStyle(ink)
@@ -135,6 +164,7 @@ struct WindowTile: View {
         if window.isMinimized { return String(localized: "Minimized") }
         if let count = badge.flatMap({ Int($0) }) { return String(localized: "\(count) unread") }
         if isPlayingAudio { return String(localized: "Playing audio") }
+        if let group, !isBusy { return group.isOpen || windowTitle == window.appName ? nil : windowTitle }
         if isFocused { return String(localized: "Active") }
         if isBusy { return String(localized: "Working…") }
         if settings.labelOtherDesktops, let label = SpaceChip.label(for: window.space) { return label.text }
@@ -143,7 +173,7 @@ struct WindowTile: View {
 
     @ViewBuilder
     private func content(_ size: CGSize) -> some View {
-        if let image, !window.isMinimized {
+        if let image, !isFolded {
             Image(nsImage: image)
                 .resizable()
                 .aspectRatio(contentMode: .fill)
@@ -188,6 +218,18 @@ struct WindowTile: View {
                 settings.togglePinned(window.bundleID)
             }
         }
+        if group == nil { windowMenu }
+        if !window.bundleID.isEmpty {
+            Button(isPrivate ? "Stop Blurring This App" : "Blur This App's Previews") { settings.togglePrivate(window.bundleID) }
+        }
+        Divider()
+        Button("Hide") { WindowActions.hideApp(pid: window.pid) }
+        if group == nil { Button("Close Window") { WindowActions.close(window) } }
+        Button("Quit") { WindowActions.quitApp(pid: window.pid) }
+    }
+
+    @ViewBuilder
+    private var windowMenu: some View {
         Divider()
         Button("Rename…") { RenameDialog.run(for: window, current: customLabel) }
         Menu("Move & Resize") {
@@ -202,16 +244,22 @@ struct WindowTile: View {
         Button(LivePins.shared.isPinned(window) ? "Unpin Live Preview" : "Pin Live Preview") {
             LivePins.shared.toggle(window)
         }
-        if !window.bundleID.isEmpty {
-            Button(isPrivate ? "Stop Blurring This App" : "Blur This App's Previews") { settings.togglePrivate(window.bundleID) }
-        }
         Button(window.isMinimized ? "Restore" : "Minimize") {
             if window.isMinimized { WindowFocuser.focus(window) } else { WindowActions.minimize(window) }
         }
-        Divider()
-        Button("Hide") { WindowActions.hideApp(pid: window.pid) }
-        Button("Close Window") { WindowActions.close(window) }
-        Button("Quit") { WindowActions.quitApp(pid: window.pid) }
+    }
+}
+
+/// The lower edge of the next tile, under the tile of a folded group.
+private struct NextInStack: View {
+    private let height: CGFloat = 3.5
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: Plate.corner, style: .continuous)
+            .strokeBorder(.primary.opacity(0.35), lineWidth: 1.5)
+            .padding(.horizontal, 7)
+            .offset(y: height)
+            .mask(alignment: .bottom) { Rectangle().frame(height: height).offset(y: height) }
     }
 }
 

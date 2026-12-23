@@ -112,7 +112,7 @@ final class PanelController {
         )
         let arrangement = DockOrdering.arrange(windows, pinned: settings.pinnedApps,
                                                manualOrder: WindowEngine.shared.memory.manualOrder)
-        navigationItems = arrangement.open + arrangement.minimized
+        navigationItems = DockOrdering.stacks(arrangement.open + arrangement.minimized, byApp: settings.groupWindows).flatMap(\.windows)
         guard !navigationItems.isEmpty else { return }
 
         navigationPreviousApp = NSWorkspace.shared.frontmostApplication

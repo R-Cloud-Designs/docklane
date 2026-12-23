@@ -12,7 +12,10 @@ struct DockView: View {
 
     private var engine: WindowEngine { .shared }
     private var settings: AppSettings { .shared }
-    @State private var dragging: WindowNumber?
+    /// Windows of the tile that is dragged.
+    @State private var dragging: [WindowNumber] = []
+    @State private var openStacks: Set<String> = []
+    @State private var folding: Task<Void, Never>?
     /// Natural length of the tiles along the edge.
     @State private var length: CGFloat?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -34,8 +37,15 @@ struct DockView: View {
             } else {
                 // Always the same scroll view: swapping views when the tiles stop fitting would
                 // cut every animation that changes their length.
-                ScrollView(edge.isVertical ? .vertical : .horizontal, showsIndicators: false) {
-                    measured(tiles(arrangement, launchers, metrics: metrics, edge: edge, usable: usable), edge: edge)
+                ScrollViewReader { scroller in
+                    ScrollView(edge.isVertical ? .vertical : .horizontal, showsIndicators: false) {
+                        measured(tiles(arrangement, launchers, metrics: metrics, edge: edge, usable: usable), edge: edge)
+                    }
+                    // A group at the end of a full panel opens past its edge.
+                    .onChange(of: openStacks) { old, new in
+                        guard let opened = new.subtracting(old).first else { return }
+                        withAnimation(Motion.settle(reduceMotion)) { scroller.scrollTo(opened) }
+                    }
                 }
                 .scrollBounceBehavior(.basedOnSize, axes: edge.isVertical ? .vertical : .horizontal)
                 .scrollClipDisabled()
@@ -79,28 +89,52 @@ struct DockView: View {
     @ViewBuilder
     private func tiles(_ arrangement: DockOrdering.Arrangement, _ launchers: [PinnedApp],
                        metrics: PanelMetrics, edge: PanelEdge, usable: CGRect) -> some View {
-        let stack = edge.isVertical
+        let layout = edge.isVertical
             ? AnyLayout(VStackLayout(spacing: metrics.spacing))
             : AnyLayout(HStackLayout(spacing: metrics.spacing))
-        let carriers = DockOrdering.badgeCarriers(arrangement.open + arrangement.minimized)
-        let order = arrangement.open.map(\.id)
         // One list, so minimizing folds the same tile instead of replacing it.
-        let windows = arrangement.open + arrangement.minimized
+        let stacks = DockOrdering.stacks(arrangement.open + arrangement.minimized, byApp: settings.groupWindows)
+        let windows = stacks.flatMap(\.windows)
+        let carriers = DockOrdering.badgeCarriers(windows)
+        let order = windows.filter { !$0.isMinimized }.map(\.id)
+        let firstMinimized = stacks.firstIndex { $0.windows.allSatisfy(\.isMinimized) }
+        let open = Set(stacks.filter { isOpen($0) }.map(\.id))
 
-        stack {
+        layout {
             ForEach(launchers) { app in
                 PinnedTile(app: app, badge: engine.badges[app.bundleID], metrics: metrics)
             }
-            if !launchers.isEmpty && !(arrangement.open.isEmpty && arrangement.minimized.isEmpty) {
+            if !launchers.isEmpty && !stacks.isEmpty {
                 SectionSeparator(edge: edge)
             }
 
-            ForEach(Array(windows.enumerated()), id: \.element.id) { index, window in
-                if index > 0 && index == order.count {
+            ForEach(Array(stacks.enumerated()), id: \.element.id) { index, stack in
+                if index > 0 && index == firstMinimized {
                     SectionSeparator(edge: edge)
                 }
-                tile(window, badge: carriers.contains(window.id), metrics: metrics, edge: edge, order: order, usable: usable)
-                    .transition(.scale(scale: 0.85).combined(with: .opacity))
+                Group {
+                    if stack.windows.count == 1 {
+                        tile(stack.windows[0], carriers: carriers, metrics: metrics, edge: edge, order: order, usable: usable)
+                    } else {
+                        layout {
+                            groupTile(stack, isOpen: open.contains(stack.id), carriers: carriers, metrics: metrics, edge: edge,
+                                      order: order, usable: usable)
+                            if open.contains(stack.id) {
+                                ForEach(stack.windows) { window in
+                                    tile(window, carriers: carriers, metrics: metrics, edge: edge, order: order, usable: usable)
+                                        .transition(.scale(scale: 0.94, anchor: edge.isVertical ? .top : .leading).combined(with: .opacity))
+                                }
+                            }
+                        }
+                        .background {
+                            if open.contains(stack.id) {
+                                RoundedRectangle(cornerRadius: Plate.corner, style: .continuous)
+                                    .fill(settings.showBackground ? AnyShapeStyle(.primary.opacity(0.07)) : AnyShapeStyle(Plate.veil))
+                            }
+                        }
+                    }
+                }
+                .transition(.scale(scale: 0.85).combined(with: .opacity))
             }
         }
         .backgroundPreferenceValue(FocusedTile.self) { anchor in
@@ -111,12 +145,15 @@ struct DockView: View {
             }
         }
         .animation(Motion.settle(reduceMotion), value: windows.map(\.id))
+        .animation(Motion.settle(reduceMotion), value: open)
         .animation(Motion.settle(reduceMotion), value: metrics.isSmall)
+        .onHover(perform: pointerMoved)
     }
 
-    private func tile(_ window: DockWindow, badge: Bool, metrics: PanelMetrics, edge: PanelEdge,
+    private func tile(_ window: DockWindow, carriers: Set<WindowNumber>, metrics: PanelMetrics, edge: PanelEdge,
                       order: [WindowNumber], usable: CGRect) -> some View {
-        WindowTile(
+        let badge = carriers.contains(window.id)
+        return draggable(WindowTile(
             window: window,
             image: engine.thumbnails[window.id],
             customLabel: engine.label(for: window),
@@ -129,20 +166,66 @@ struct DockView: View {
             metrics: metrics,
             edge: edge,
             usableFrame: usable
-        )
-        .opacity(dragging == window.id ? 0.4 : 1)
-        // SwiftUI reports no end for a drag dropped outside the panel or cancelled with Esc:
-        // once the pointer moves over a tile with no button down, the drag is over.
-        .onContinuousHover { _ in
-            if dragging != nil && NSEvent.pressedMouseButtons == 0 { dragging = nil }
+        ), windows: [window], order: order)
+    }
+
+    /// Folded, it speaks for all its windows; open, they speak for themselves.
+    private func groupTile(_ stack: DockOrdering.Stack, isOpen: Bool, carriers: Set<WindowNumber>, metrics: PanelMetrics,
+                           edge: PanelEdge, order: [WindowNumber], usable: CGRect) -> some View {
+        let window = engine.lastUsed(of: stack.windows)
+        return draggable(WindowTile(
+            window: window,
+            image: engine.thumbnails[window.id],
+            customLabel: engine.label(for: window),
+            isFocused: !isOpen && stack.windows.contains { $0.id == engine.focusedWindow },
+            isCalling: !isOpen && stack.windows.contains { engine.isCalling($0, carriesBadge: carriers.contains($0.id)) },
+            badge: isOpen ? nil : engine.badges[window.bundleID],
+            isPlayingAudio: !isOpen && engine.isPlayingAudio(window),
+            isBusy: !isOpen && stack.windows.contains { engine.busyWindows.contains($0.id) },
+            metrics: metrics,
+            edge: edge,
+            usableFrame: usable,
+            group: TileGroup(count: stack.windows.count, isOpen: isOpen) { openStacks.insert(stack.id) }
+        ), windows: stack.windows, order: order)
+    }
+
+    private func draggable(_ tile: some View, windows: [DockWindow], order: [WindowNumber]) -> some View {
+        let ids = windows.map(\.id)
+        return tile
+            .opacity(dragging == ids ? 0.4 : 1)
+            // SwiftUI reports no end for a drag dropped outside the panel or cancelled with Esc:
+            // once the pointer moves over a tile with no button down, the drag is over.
+            .onContinuousHover { _ in
+                if !dragging.isEmpty && NSEvent.pressedMouseButtons == 0 { dragging = [] }
+            }
+            .onDrag {
+                dragging = ids
+                return NSItemProvider(object: String(ids[0]) as NSString)
+            }
+            .onDrop(of: [.fileURL, .plainText], delegate: TileDropDelegate(
+                target: windows[0], order: order, dragging: $dragging
+            ))
+    }
+
+    // MARK: - Groups
+
+    private func isOpen(_ stack: DockOrdering.Stack) -> Bool {
+        stack.windows.count > 1 && (openStacks.contains(stack.id)
+            || stack.windows.contains { $0.id == PanelController.shared.navigationSelection })
+    }
+
+    /// Groups stay open while the pointer is on the panel, so no tile moves away under it, and
+    /// while a window that came out of the panel or a menu is in use.
+    private func pointerMoved(isInside: Bool) {
+        folding?.cancel()
+        guard !isInside, !openStacks.isEmpty else { return }
+        folding = Task {
+            repeat {
+                try? await Task.sleep(for: .milliseconds(300))
+                if Task.isCancelled { return }
+            } while WindowLoan.shared.isWarm || PeekController.shared.menuIsOpen || NSEvent.pressedMouseButtons != 0
+            openStacks = []
         }
-        .onDrag {
-            dragging = window.id
-            return NSItemProvider(object: String(window.id) as NSString)
-        }
-        .onDrop(of: [.fileURL, .plainText], delegate: TileDropDelegate(
-            target: window, order: order, dragging: $dragging
-        ))
     }
 
     // MARK: - Data
@@ -181,11 +264,13 @@ private struct SectionSeparator: View {
 private struct TileDropDelegate: DropDelegate {
     let target: DockWindow
     let order: [WindowNumber]
-    @Binding var dragging: WindowNumber?
+    @Binding var dragging: [WindowNumber]
 
     func dropEntered(info: DropInfo) {
-        guard let dragging, dragging != target.id, !info.hasItemsConforming(to: [.fileURL]) else { return }
-        WindowEngine.shared.move(dragging, before: target.id, currentOrder: order)
+        guard let last = dragging.last, !dragging.contains(target.id), !info.hasItemsConforming(to: [.fileURL]) else { return }
+        var order = order.filter { !dragging.contains($0) }
+        order.insert(contentsOf: dragging, at: order.firstIndex(of: target.id) ?? order.endIndex)
+        WindowEngine.shared.move(last, before: target.id, currentOrder: order)
     }
 
     func dropUpdated(info: DropInfo) -> DropProposal? {
@@ -193,10 +278,10 @@ private struct TileDropDelegate: DropDelegate {
     }
 
     func performDrop(info: DropInfo) -> Bool {
-        defer { dragging = nil }
+        defer { dragging = [] }
         // Finder files carry a file URL; a tile being reordered only carries text.
         guard info.hasItemsConforming(to: [.fileURL]),
-              let appURL = RunningApps.app(for: target.pid)?.bundleURL else { return dragging != nil }
+              let appURL = RunningApps.app(for: target.pid)?.bundleURL else { return !dragging.isEmpty }
         FileDrop.load(info.itemProviders(for: [.fileURL])) { urls in
             WindowActions.open(urls, withApplicationAt: appURL)
         }

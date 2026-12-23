@@ -301,6 +301,12 @@ final class WindowEngine {
     /// Every window, most recently used first, minimized windows last.
     func windowsByRecency() -> [DockWindow] { byRecency(windows) }
 
+    /// The window a group shows and opens; one in the Dock only when all are.
+    func lastUsed(of windows: [DockWindow]) -> DockWindow {
+        let recent = byRecency(windows)
+        return recent.first { !$0.isMinimized } ?? recent[0]
+    }
+
     private func byRecency(_ source: [DockWindow]) -> [DockWindow] { recentWindows.sorted(source) }
 
     // MARK: - Thumbnails

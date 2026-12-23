@@ -156,6 +156,13 @@ final class DockOrderingTests: XCTestCase {
         XCTAssertEqual(result.minimized.map(\.id), [5])
     }
 
+    func testWindowsOfAnAppShareATile() {
+        let minimized = window(5, "chrome", minimized: true), unknown = [window(6, ""), window(7, "")]
+        let all = [notes, chrome2, mail, chrome1] + unknown + [minimized]
+        XCTAssertEqual(DockOrdering.stacks(all, byApp: true).map { $0.windows.map(\.id) }, [[2], [3, 1, 5], [4], [6], [7]])
+        XCTAssertEqual(DockOrdering.stacks(all, byApp: false).map { $0.windows.map(\.id) }, all.map { [$0.id] })
+    }
+
     func testOneBadgePerApp() {
         XCTAssertEqual(DockOrdering.badgeCarriers([chrome1, notes, chrome2, mail]), [1, 2, 4])
     }

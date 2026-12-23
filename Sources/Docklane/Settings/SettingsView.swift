@@ -50,6 +50,10 @@ private struct AppearanceSettings: View {
                     Text("Small tiles")
                     Text("Shows the app icon, title and activity without a picture.")
                 }
+                Toggle(isOn: $settings.groupWindows) {
+                    Text("Group windows of the same app")
+                    Text("Several windows of one app share a tile that opens when you hover over it.")
+                }
                 Picker("Panel position", selection: $settings.edge) {
                     Text("Left").tag(PanelEdge.left)
                     Text("Top").tag(PanelEdge.top)
