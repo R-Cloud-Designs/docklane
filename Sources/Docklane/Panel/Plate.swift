@@ -102,6 +102,58 @@ struct RunningLight: View {
     }
 }
 
+/// Edge of a tile whose window a linked app works in: the line of a calling tile, thin and without
+/// its colour (that means "come here"), breathing slowly. With Reduce Motion it is still. Work can
+/// take long, so the window server runs the animation, as in `SoundBars`.
+struct WorkingLine: NSViewRepresentable {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func makeNSView(context: Context) -> LineView { LineView() }
+    func updateNSView(_ view: LineView, context: Context) { view.isAnimated = !reduceMotion }
+
+    final class LineView: NSView {
+        private let line = CALayer()
+        var isAnimated = true { didSet { if isAnimated != oldValue { animate() } } }
+
+        override init(frame: NSRect) {
+            super.init(frame: frame)
+            wantsLayer = true
+            line.cornerRadius = Plate.corner
+            line.cornerCurve = .continuous
+            line.borderWidth = 1.5
+            layer?.addSublayer(line)
+        }
+
+        required init?(coder: NSCoder) { nil }
+
+        override var wantsUpdateLayer: Bool { true }
+        override func updateLayer() { line.borderColor = NSColor.labelColor.withAlphaComponent(0.6).cgColor }
+
+        override func layout() {
+            super.layout()
+            line.frame = bounds
+        }
+
+        // Animations are dropped when the view leaves its window.
+        override func viewDidMoveToWindow() { if window != nil { animate() } }
+
+        private func animate() {
+            line.removeAnimation(forKey: "breath")
+            guard isAnimated else { return }
+            let breath = CABasicAnimation(keyPath: "opacity")
+            breath.fromValue = 1
+            breath.toValue = 0.35
+            breath.duration = 1.8
+            breath.autoreverses = true
+            breath.repeatCount = .infinity
+            breath.isRemovedOnCompletion = false
+            breath.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            breath.preferredFrameRateRange = CAFrameRateRange(minimum: 10, maximum: 20, preferred: 15)
+            line.add(breath, forKey: "breath")
+        }
+    }
+}
+
 /// A piece of the tile's edge that ends at `head`, counted in laps.
 private struct Comet: Shape {
     var head: Double

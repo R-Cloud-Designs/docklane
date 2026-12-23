@@ -23,7 +23,7 @@ let package = Package(
         ),
         .testTarget(
             name: "DocklaneCoreTests",
-            dependencies: ["DocklaneCore"],
+            dependencies: ["DocklaneCore", "Docklane"],
             path: "Tests/DocklaneCoreTests"
         ),
     ],

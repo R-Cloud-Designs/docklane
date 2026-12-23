@@ -18,6 +18,9 @@ private let focusLog = Logger(subsystem: "io.github.mertdurukan.docklane", categ
 /// 6. check a moment later that the window really has focus and retry once, unless a newer
 ///    request has replaced this one,
 /// 7. never leave Docklane holding focus.
+///
+/// A request from the link has no click behind it, so step 2 may be refused: `isInUse` tells
+/// whether the window got there.
 @MainActor
 public enum WindowFocuser {
     private static var requests = FocusRequests()
@@ -124,6 +127,11 @@ public enum WindowFocuser {
             if isDone(list.filter { $0[kCGWindowLayer as String] as? Int == 0 }.compactMap { $0[kCGWindowNumber as String] as? WindowNumber }) { return }
             try? await Task.sleep(for: .milliseconds(5))
         }
+    }
+
+    /// The window has the focus, on a space that shows (see `FocusFollowUp`).
+    public static func isInUse(_ window: DockWindow) -> Bool {
+        hasFocus(window) && (SpaceDirectory.snapshot(for: [window.id])?.placements[window.id] ?? .current) == .current
     }
 
     private static func hasFocus(_ window: DockWindow) -> Bool {

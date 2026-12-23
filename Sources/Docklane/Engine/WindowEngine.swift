@@ -28,6 +28,8 @@ final class WindowEngine {
     @ObservationIgnored private var attention = Attention() {
         didSet { if attention.calls != calls { calls = attention.calls } }
     }
+    /// What linked apps say about windows.
+    var linkMarks = LinkMarks()
     @ObservationIgnored private var hasReadBadges = false
     /// Calls wait while the user is in an audio or video call.
     private(set) var isInCall = false
@@ -231,6 +233,12 @@ final class WindowEngine {
     func isCalling(_ window: DockWindow, carriesBadge: Bool) -> Bool {
         guard AppSettings.shared.callForAttention, !isInCall else { return false }
         return calls.windows.contains(window.id) || (carriesBadge && calls.apps.contains(window.bundleID))
+            || [.needs, .done].contains(mark(for: [window], badgeCarriers: carriesBadge ? [window.id] : [])?.state)
+    }
+
+    /// What a linked app says about the tile of `windows`. Without highlights there are no marks either.
+    func mark(for windows: [DockWindow], badgeCarriers: Set<WindowNumber>) -> LinkMark? {
+        AppSettings.shared.callForAttention ? linkMarks.mark(for: windows, badgeCarriers: badgeCarriers) : nil
     }
 
     /// Windows a panel on `screenFrame` shows. With several displays each panel shows the
