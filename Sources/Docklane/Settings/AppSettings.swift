@@ -10,6 +10,8 @@ final class AppSettings {
 
     /// The Dock's "Size": 0 = small, 1 = large.
     var size: Double { didSet { store(size, "size") } }
+    /// Tiles without pictures: app icon, title and one line of information.
+    var smallTiles: Bool { didSet { store(smallTiles, "smallTiles") } }
     var edge: PanelEdge { didSet { store(edge.rawValue, "edge") } }
     var autoHide: Bool { didSet { store(autoHide, "autoHide") } }
     /// Seconds the panel stays after the pointer leaves it.
@@ -39,6 +41,8 @@ final class AppSettings {
     /// Large live preview next to the panel after hovering a tile.
     var peekEnabled: Bool { didSet { store(peekEnabled, "peekEnabled") } }
     var peekDelay: Double { didSet { store(peekDelay, "peekDelay") } }
+    /// Hovering opens the window itself beside the panel instead of a picture of it.
+    var hoverOpensWindow: Bool { didSet { store(hoverOpensWindow, "hoverOpensWindow") } }
     /// Previews follow their windows closely instead of every 30 seconds.
     var livePreviews: Bool { didSet { store(livePreviews, "livePreviews") } }
     /// Tiles with news grow until the window is opened (see `Attention`).
@@ -53,7 +57,7 @@ final class AppSettings {
     /// Shortcut that opens the panel for arrow-key navigation.
     var navigationHotKey: HotKeyChoice { didSet { store(navigationHotKey.rawValue, "navigationHotKey") } }
 
-    var metrics: PanelMetrics { PanelMetrics(size: size) }
+    var metrics: PanelMetrics { PanelMetrics(size: size, small: smallTiles) }
 
     func isPrivate(_ bundleID: String) -> Bool { privateApps.contains(bundleID) }
 
@@ -81,6 +85,8 @@ final class AppSettings {
     private init() {
         defaults.register(defaults: [
             "size": 0.25,
+            "smallTiles": false,
+            "hoverOpensWindow": true,
             "edge": PanelEdge.left.rawValue,
             "autoHide": false,
             "autoHideDelay": 0.4,
@@ -107,6 +113,8 @@ final class AppSettings {
             "navigationHotKey": HotKeyChoice.controlOptionK.rawValue,
         ])
         size = defaults.double(forKey: "size")
+        smallTiles = defaults.bool(forKey: "smallTiles")
+        hoverOpensWindow = defaults.bool(forKey: "hoverOpensWindow")
         edge = PanelEdge(rawValue: defaults.string(forKey: "edge") ?? "") ?? .left
         autoHide = defaults.bool(forKey: "autoHide")
         autoHideDelay = defaults.double(forKey: "autoHideDelay")

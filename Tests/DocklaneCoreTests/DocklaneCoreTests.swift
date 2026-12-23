@@ -291,17 +291,50 @@ final class PanelMetricsTests: XCTestCase {
 
     func testThicknessIncludesInsets() {
         let metrics = PanelMetrics(size: 0)
-        let far = PanelMetrics.edgeInset + PanelMetrics.tileInset
-        XCTAssertEqual(metrics.thickness(for: .top), metrics.tileHeight + PanelMetrics.edgeGap + far)
-        XCTAssertEqual(metrics.thickness(for: .right), metrics.tileWidth + PanelMetrics.edgeGap + far)
-        // The app icon overhangs the bottom-left corner, which faces the left and bottom edges.
-        XCTAssertEqual(metrics.thickness(for: .left), metrics.tileWidth + PanelMetrics.edgeGap + metrics.iconOverhang + far)
-        XCTAssertEqual(metrics.thickness(for: .bottom, background: true),
-                       metrics.tileHeight + PanelMetrics.edgeGap + metrics.iconOverhang + PanelMetrics.tileInset + far)
+        let ends = PanelMetrics.edgeGap + PanelMetrics.edgeInset
+        XCTAssertEqual(metrics.thickness(for: .top), metrics.tileHeight + 5 + metrics.captionHeight + ends)
+        XCTAssertEqual(metrics.thickness(for: .left), metrics.tileWidth + 10 + ends)
+        XCTAssertEqual(metrics.thickness(for: .left, background: true), metrics.tileWidth + 10 + ends + PanelMetrics.edgeInset)
     }
 
     func testEdgeGapIsMinimal() {
-        XCTAssertEqual(PanelMetrics(size: 0.3).edgeSideInset(for: .top), 4, "like the Dock")
+        XCTAssertEqual(PanelMetrics.edgeSideInset(), 4, "like the Dock")
+    }
+
+    /// No state may need more depth than the panel has, or the tile would be cut off.
+    func testEveryTileFitsThePanelDepth() {
+        for small in [false, true] {
+            for step in 0...10 {
+                let metrics = PanelMetrics(size: Double(step) / 10, small: small)
+                for edge in PanelEdge.allCases {
+                    let room = metrics.thickness(for: edge) - PanelMetrics.edgeGap - PanelMetrics.edgeInset
+                    for (calling, minimized) in [(false, false), (true, false), (false, true), (true, true)] {
+                        let plate = metrics.plateSize(imageSize: CGSize(width: 900, height: 700), edge: edge,
+                                                      isCalling: calling, isMinimized: minimized)
+                        XCTAssertEqual(edge.isVertical ? plate.width : plate.height, room, "\(edge) \(small) \(calling) \(minimized)")
+                    }
+                }
+            }
+        }
+    }
+
+    func testBorrowedWindowComesBesideThePanel() {
+        let area = CGRect(x: 0, y: 0, width: 1800, height: 1130), size = CGSize(width: 800, height: 600)
+        func origin(_ edge: PanelEdge, _ panel: CGRect, _ size: CGSize, _ x: CGFloat, _ y: CGFloat) -> CGPoint {
+            PanelLayout.originBeside(panel, size: size, pointer: CGPoint(x: x, y: y), edge: edge, visibleFrame: area)
+        }
+        let left = CGRect(x: 0, y: 0, width: 200, height: 1130), bottom = CGRect(x: 0, y: 0, width: 1800, height: 150)
+        XCTAssertEqual(origin(.left, left, size, 100, 565), CGPoint(x: 212, y: 265))
+        XCTAssertEqual(origin(.left, left, size, 100, 10), CGPoint(x: 212, y: 0), "stays on the screen")
+        XCTAssertEqual(origin(.left, left, CGSize(width: 1600, height: 1130), 100, 10), CGPoint(x: 200, y: 0), "fills the room beside it")
+        XCTAssertEqual(origin(.right, left.offsetBy(dx: 1600, dy: 0), size, 1700, 565), CGPoint(x: 788, y: 265))
+        XCTAssertEqual(origin(.bottom, bottom, size, 1790, 50), CGPoint(x: 1000, y: 162))
+        XCTAssertEqual(origin(.top, bottom.offsetBy(dx: 0, dy: 980), size, 10, 1100), CGPoint(x: 0, y: 368))
+    }
+
+    func testSmallTilesTakeLessRoom() {
+        let (full, small) = (PanelMetrics(size: 0.4), PanelMetrics(size: 0.4, small: true))
+        for edge in PanelEdge.allCases { XCTAssertLessThan(small.thickness(for: edge), full.thickness(for: edge)) }
     }
 
     func testTileKeepsAspectRatioWithinBounds() {

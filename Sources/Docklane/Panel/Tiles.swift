@@ -4,18 +4,20 @@ import SwiftUI
 
 // MARK: - Window tile
 
-/// One window: a floating live thumbnail at the window's aspect ratio with the app icon on
-/// its corner, title on hover, focus ring, badge and desktop label.
+/// One window: its live picture with a caption under it (icon, title, state), on a plate whose
+/// colour tells the state. Small tiles are the caption alone, with a line of information.
 struct WindowTile: View {
     let window: DockWindow
     let image: NSImage?
     let customLabel: String?
     let isFocused: Bool
     var isKeyboardSelected = false
-    /// Has news: larger, with an orange ring and a bell, until the window is opened.
+    /// Has news: larger, on an orange plate with a bell, until the window is opened.
     var isCalling = false
     let badge: String?
     var isPlayingAudio = false
+    /// Its picture keeps changing (a build, an assistant at work).
+    var isBusy = false
     let metrics: PanelMetrics
     let edge: PanelEdge
     /// Screen area outside the panel, for "Fill Screen".
@@ -25,71 +27,33 @@ struct WindowTile: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var settings: AppSettings { .shared }
 
-    private let corner: CGFloat = 10
     private var appIcon: NSImage? { AppIcons.icon(for: window.pid) }
     private var title: String { customLabel ?? window.displayTitle }
     private var isPrivate: Bool { settings.isPrivate(window.bundleID) }
 
     var body: some View {
-        let restingSize = metrics.tileSize(imageSize: image?.size, edge: edge)
-        let size = isCalling ? PanelMetrics.callingSize(restingSize, edge: edge) : restingSize
-        let shape = RoundedRectangle(cornerRadius: corner, style: .continuous)
+        let size = metrics.plateSize(imageSize: image?.size, edge: edge, isCalling: isCalling, isMinimized: window.isMinimized)
+        let shape = RoundedRectangle(cornerRadius: Plate.corner, style: .continuous)
+        let picture = CGSize(width: size.width - 2 * PanelMetrics.pictureInset,
+                             height: size.height - PanelMetrics.pictureInset - metrics.captionHeight)
+        let showsPicture = !metrics.isSmall && picture.height > 0
 
-        content(size)
+        VStack(spacing: 0) {
+            if showsPicture {
+                pictureView(picture)
+                    .padding([.top, .horizontal], PanelMetrics.pictureInset)
+                    .transition(.opacity)
+            }
+            caption.frame(height: showsPicture ? metrics.captionHeight : size.height)
+        }
             .frame(width: size.width, height: size.height)
-            .clipShape(shape)
-            .overlay(shape.strokeBorder(.white.opacity(isHovered ? 0.4 : 0.16), lineWidth: 0.5))
-            .overlay {
-                if isKeyboardSelected {
-                    shape.strokeBorder(.white, lineWidth: 3)
-                        .shadow(color: .white.opacity(0.8), radius: 8)
-                } else if isFocused {
-                    shape.strokeBorder(Color.accentColor, lineWidth: 4)
-                        .shadow(color: Color.accentColor.opacity(0.8), radius: 8)
-                } else if isCalling {
-                    shape.strokeBorder(.orange, lineWidth: 4)
-                        .shadow(color: .orange.opacity(0.8), radius: 8)
-                }
-            }
-            .overlay(alignment: .bottom) {
-                if isHovered || settings.alwaysShowTitles {
-                    TitlePill(text: title, highlighted: customLabel != nil, isActive: isFocused,
-                              fontSize: metrics.fontSize)
-                        .padding(.leading, metrics.iconSize * 0.55)
-                        .padding([.horizontal, .bottom], 8)
-                }
-            }
-            .overlay(alignment: .topLeading) {
-                HStack(spacing: 4) {
-                    if isCalling { BellChip() }
-                    if settings.labelOtherDesktops, let label = SpaceChip.label(for: window.space) {
-                        SpaceChip(text: label.text, systemImage: label.symbol)
-                    }
-                    if isPlayingAudio {
-                        AudioChip()
-                    }
-                }
-                .padding(6)
-            }
-            .shadow(color: .black.opacity(isHovered ? 0.55 : 0.4), radius: isHovered ? 14 : 9, y: 4)
-            .overlay(alignment: .bottomLeading) {
-                if let appIcon {
-                    Image(nsImage: appIcon)
-                        .resizable()
-                        .frame(width: metrics.iconSize, height: metrics.iconSize)
-                        .shadow(color: .black.opacity(0.5), radius: 3, y: 1)
-                        .offset(x: -metrics.iconSize * 0.25, y: metrics.iconSize * 0.25)
-                }
-            }
-            .overlay(alignment: .topTrailing) {
-                if let badge { BadgeView(text: badge) }
-            }
-            .dimmed(window.isMinimized && !isCalling)
-            .animation(reduceMotion ? nil : .snappy, value: isCalling)
-            .scaleEffect(isHovered && !reduceMotion ? 1.03 : 1)
-            // No margin toward the screen edge (the panel's minimal edge gap is the distance),
-            // except inside a background, so tiles don't touch its border.
-            .padding(edge.insets(PanelMetrics.tileInset, edgeSide: settings.showBackground ? PanelMetrics.tileInset : 0))
+            .background(shape.fill(plateFill))
+            .overlay { if isKeyboardSelected { shape.strokeBorder(.primary, lineWidth: 3) } }
+            .anchorPreference(key: FocusedTile.self, value: .bounds) { isFocused ? $0 : nil }
+            .animation(Motion.settle(reduceMotion), value: isCalling)
+            .animation(Motion.settle(reduceMotion), value: window.isMinimized)
+            .animation(Motion.quick(reduceMotion), value: isHovered)
+            .animation(Motion.quick(reduceMotion), value: isFocused)
             .contentShape(Rectangle())
             .onHover { hovering in
                 isHovered = hovering
@@ -106,9 +70,77 @@ struct WindowTile: View {
             .accessibilityAction(.default, activate)
     }
 
+    // MARK: Look
+
+    private var isDimmed: Bool { window.isMinimized && !isCalling && !isHovered }
+    /// Text and symbols: the active tile's plate is drawn behind the tiles, see `Plate`.
+    private var ink: Color { isFocused ? .white : isCalling ? .black : .primary }
+
+    private var plateFill: Color {
+        if isFocused { return .clear }
+        if isCalling { return Plate.calling }
+        if isHovered { return Plate.hovered(onBackground: settings.showBackground) }
+        return settings.showBackground ? .clear : Plate.veil
+    }
+
+    private func pictureView(_ size: CGSize) -> some View {
+        let shape = RoundedRectangle(cornerRadius: Plate.corner - PanelMetrics.pictureInset, style: .continuous)
+        return content(size)
+            .frame(width: size.width, height: size.height)
+            .clipShape(shape)
+            .overlay(shape.strokeBorder(.primary.opacity(0.14), lineWidth: 0.5))
+            .overlay(alignment: .topLeading) {
+                if settings.labelOtherDesktops, let label = SpaceChip.label(for: window.space) {
+                    SpaceChip(text: label.text, systemImage: label.symbol).padding(6)
+                }
+            }
+            .shadow(color: .black.opacity(isHovered ? 0.4 : 0.18), radius: isHovered ? 8 : 2.5, y: isHovered ? 5 : 1.5)
+            .scaleEffect(isHovered && !reduceMotion ? 1.02 : 1, anchor: .bottom)
+    }
+
+    private var caption: some View {
+        HStack(spacing: 7) {
+            if let appIcon {
+                Image(nsImage: appIcon).resizable().frame(width: metrics.iconSize, height: metrics.iconSize)
+                    .opacity(isDimmed ? 0.55 : 1)
+            }
+            VStack(alignment: .leading, spacing: 1) {
+                Text(verbatim: title)
+                    .font(.system(size: metrics.fontSize, weight: .semibold))
+                    .foregroundStyle(ink)
+                    .lineLimit(metrics.isSmall && isCalling && edge.isVertical ? 2 : 1)
+                if metrics.isSmall, let information {
+                    Text(verbatim: information)
+                        .font(.system(size: metrics.fontSize - 1, weight: .medium))
+                        .foregroundStyle(ink.opacity(0.75))
+                        .lineLimit(1)
+                }
+            }
+            .opacity(metrics.isSmall || settings.alwaysShowTitles || isHovered || isFocused || isCalling ? 1 : 0)
+            Spacer(minLength: 0)
+            if isPlayingAudio { SoundBars(color: isFocused ? .white : isCalling ? .black : .labelColor).frame(width: 15, height: 13) }
+            if let badge { BadgeView(text: badge) }
+            if isCalling { Bell() }
+        }
+        .padding(.horizontal, 8)
+        .opacity(isDimmed ? 0.8 : 1)
+    }
+
+    /// The most useful fact about the window, for small tiles.
+    private var information: String? {
+        if isCalling { return String(localized: "Needs attention") }
+        if window.isMinimized { return String(localized: "Minimized") }
+        if let count = badge.flatMap({ Int($0) }) { return String(localized: "\(count) unread") }
+        if isPlayingAudio { return String(localized: "Playing audio") }
+        if isFocused { return String(localized: "Active") }
+        if isBusy { return String(localized: "Working…") }
+        if settings.labelOtherDesktops, let label = SpaceChip.label(for: window.space) { return label.text }
+        return title == window.appName ? nil : window.appName
+    }
+
     @ViewBuilder
     private func content(_ size: CGSize) -> some View {
-        if let image {
+        if let image, !(window.isMinimized && !isCalling) {
             Image(nsImage: image)
                 .resizable()
                 .aspectRatio(contentMode: .fill)
@@ -124,7 +156,7 @@ struct WindowTile: View {
                 }
         } else {
             ZStack {
-                VisualEffectView(material: .hudWindow)
+                Color.primary.opacity(0.08)
                 if let appIcon {
                     Image(nsImage: appIcon)
                         .resizable()
@@ -137,10 +169,11 @@ struct WindowTile: View {
 
     private func activate() {
         PeekController.shared.hide()
-        if settings.minimizeOnFrontClick && isFocused && !window.isMinimized {
-            WindowActions.minimize(window)
-        } else {
-            WindowFocuser.focus(window)
+        let minimizes = settings.minimizeOnFrontClick && isFocused && !window.isMinimized
+        if !minimizes { WindowFocuser.focus(window) }
+        Task {
+            await WindowLoan.shared.end(keepInFront: true)
+            if minimizes { WindowActions.minimize(window) }
         }
     }
 
@@ -222,7 +255,7 @@ struct PinnedTile: View {
     @State private var isHovered = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private var side: CGFloat { min(max(metrics.tileWidth * 0.3, 40), 72).rounded() }
+    private var side: CGFloat { metrics.isSmall ? metrics.iconSize : min(max(metrics.tileWidth * 0.3, 40), 72).rounded() }
 
     var body: some View {
         VStack(spacing: 3) {
@@ -231,15 +264,16 @@ struct PinnedTile: View {
                 .frame(width: side, height: side)
                 .shadow(color: .black.opacity(0.45), radius: 4, y: 2)
                 .overlay(alignment: .topTrailing) {
-                    if let badge { BadgeView(text: badge) }
+                    if let badge { BadgeView(text: badge).offset(x: 6, y: -6) }
                 }
             Circle()
                 .fill(app.isRunning ? .white.opacity(0.9) : .clear)
                 .shadow(color: .black.opacity(0.6), radius: 1)
                 .frame(width: 4, height: 4)
         }
-        .scaleEffect(isHovered && !reduceMotion ? 1.06 : 1)
-        .padding(PanelMetrics.tileInset / 2)
+        .scaleEffect(isHovered && !reduceMotion ? 1.08 : 1)
+        .animation(Motion.quick(reduceMotion), value: isHovered)
+        .padding(4)
         .contentShape(Rectangle())
         .onHover { isHovered = $0 }
         .onTapGesture { WindowActions.launch(bundleID: app.bundleID) }
@@ -296,14 +330,24 @@ struct AudioChip: View {
     }
 }
 
-/// Bell chip on a tile that calls for attention.
-struct BellChip: View {
+/// Bell on a tile that calls for attention: rings a few times when the call starts, then rests.
+private struct Bell: View {
+    @State private var rings = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     var body: some View {
         Image(systemName: "bell.fill")
-            .font(.system(size: 11, weight: .bold))
+            .font(.system(size: 13, weight: .bold))
             .foregroundStyle(.black)
-            .padding(6)
-            .background(Circle().fill(.orange))
+            .keyframeAnimator(initialValue: 0.0, trigger: rings) { bell, angle in
+                bell.rotationEffect(.degrees(angle), anchor: .top)
+            } keyframes: { _ in
+                KeyframeTrack {
+                    for swing in [22.0, -20, 16, -12, 8, -4] { SpringKeyframe(swing, duration: 0.14) }
+                    SpringKeyframe(0, duration: 0.3)
+                }
+            }
+            .onAppear { if !reduceMotion { rings += 1 } }
     }
 }
 
@@ -318,9 +362,8 @@ struct BadgeView: View {
             .lineLimit(1)
             .padding(.horizontal, 5)
             .frame(minWidth: 18, minHeight: 18)
-            .background(Capsule().fill(.red))
-            .shadow(color: .black.opacity(0.35), radius: 2, y: 1)
-            .offset(x: 6, y: -6)
+            .background(Capsule().fill(Color(red: 0.85, green: 0.1, blue: 0.12)))
+            .fixedSize()
     }
 }
 
@@ -328,19 +371,17 @@ struct BadgeView: View {
 struct TitlePill: View {
     let text: String
     var highlighted = false
-    /// The focused window's title: filled with the selection colour.
-    var isActive = false
     let fontSize: CGFloat
 
     var body: some View {
         Text(verbatim: text)
             .font(.system(size: fontSize, weight: .semibold))
-            .foregroundStyle(highlighted && !isActive ? .yellow : .white)
+            .foregroundStyle(highlighted ? .yellow : .white)
             .lineLimit(1)
             .truncationMode(.tail)
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
-            .background(Capsule().fill(isActive ? Color(nsColor: .selectedContentBackgroundColor) : .black.opacity(0.55)))
+            .background(Capsule().fill(.black.opacity(0.55)))
             .environment(\.colorScheme, .dark)
     }
 }

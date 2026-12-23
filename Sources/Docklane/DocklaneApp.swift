@@ -98,6 +98,7 @@ private struct QuickControls: View {
             }
 
             VStack(alignment: .leading, spacing: 8) {
+                Toggle("Small tiles", isOn: $settings.smallTiles)
                 Toggle("Show panel background", isOn: $settings.showBackground)
                 Toggle("Always show window titles", isOn: $settings.alwaysShowTitles)
             }
@@ -199,6 +200,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             waitForPermissions()
         }
     }
+
+    func applicationWillTerminate(_ notification: Notification) { WindowLoan.shared.endNow() }
 
     private func waitForPermissions() {
         permissionTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in

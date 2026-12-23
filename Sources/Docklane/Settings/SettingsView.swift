@@ -46,6 +46,10 @@ private struct AppearanceSettings: View {
                         Text("Large").font(.caption).foregroundStyle(.secondary)
                     }
                 }
+                Toggle(isOn: $settings.smallTiles) {
+                    Text("Small tiles")
+                    Text("Shows the app icon, title and activity without a picture.")
+                }
                 Picker("Panel position", selection: $settings.edge) {
                     Text("Left").tag(PanelEdge.left)
                     Text("Top").tag(PanelEdge.top)
@@ -115,6 +119,10 @@ private struct BehaviorSettings: View {
             Section {
                 Toggle("Show a large preview when hovering over a window", isOn: $settings.peekEnabled)
                 if settings.peekEnabled {
+                    Toggle(isOn: $settings.hoverOpensWindow) {
+                        Text("Open the real window")
+                        Text("It comes beside the panel, ready to use, and goes back when the pointer leaves it. Minimized windows and windows on another desktop show a picture.")
+                    }
                     LabeledContent("Preview after") {
                         HStack {
                             Slider(value: $settings.peekDelay, in: 0.2...2, step: 0.1)

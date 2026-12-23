@@ -4,27 +4,52 @@ import CoreGraphics
 /// Tile and panel measurements derived from the single Size slider (0 = small, 1 = large),
 /// so the panel window and the SwiftUI content always agree.
 public struct PanelMetrics: Equatable, Sendable {
-    /// Fixed tile width on vertical (left/right) panels.
+    /// Fixed picture width on vertical (left/right) panels.
     public let tileWidth: CGFloat
-    /// Fixed tile height on horizontal (bottom) panels.
+    /// Fixed picture height on horizontal (bottom) panels.
     public let tileHeight: CGFloat
-    /// App icon overlapping a tile's corner.
+    /// Tiles are only the caption row, without a picture.
+    public let isSmall: Bool
+    /// Row with the app icon, title and state, under the picture.
+    public let captionHeight: CGFloat
+    /// App icon in the caption.
     public let iconSize: CGFloat
     public let spacing: CGFloat
     public let fontSize: CGFloat
+    private let smallWidth: CGFloat
 
-    /// Gap between the screen edge and the tiles.
+    /// Room between the tiles and the panel's sides (except the one at the screen edge).
     public static let edgeInset: CGFloat = 8
-    /// Room around each tile for its shadow and the overhanging app icon.
-    public static let tileInset: CGFloat = 8
+    /// Margin of the picture inside its tile.
+    public static let pictureInset: CGFloat = 5
 
-    public init(size: Double) {
+    public init(size: Double, small: Bool = false) {
         let s = CGFloat(min(max(size, 0), 1))
         tileWidth = (120 + s * 240).rounded()
         tileHeight = (tileWidth * 0.6).rounded()
-        iconSize = min(max(tileWidth * 0.16, 22), 44).rounded()
-        spacing = (6 + s * 6).rounded()
+        isSmall = small
+        captionHeight = (small ? 40 + s * 14 : 28 + s * 12).rounded()
+        iconSize = (small ? 26 + s * 14 : 18 + s * 8).rounded()
+        spacing = 5
         fontSize = (11 + s * 3).rounded()
+        smallWidth = (132 + s * 110).rounded()
+    }
+
+    /// Whole tile: picture and caption. A minimized window has no picture; a calling one is
+    /// larger along the edge.
+    public func plateSize(imageSize: CGSize?, edge: PanelEdge, isCalling: Bool = false, isMinimized: Bool = false) -> CGSize {
+        if isSmall {
+            let row = CGSize(width: smallWidth, height: captionHeight)
+            return isCalling ? Self.callingSize(row, edge: edge) : row
+        }
+        let margins = 2 * Self.pictureInset
+        if isMinimized && !isCalling {
+            return edge.isVertical ? CGSize(width: tileWidth + margins, height: captionHeight)
+                : CGSize(width: tileHeight + margins, height: tileHeight + Self.pictureInset + captionHeight)
+        }
+        let resting = tileSize(imageSize: imageSize, edge: edge)
+        let picture = isCalling ? Self.callingSize(resting, edge: edge) : resting
+        return CGSize(width: picture.width + margins, height: picture.height + Self.pictureInset + captionHeight)
     }
 
     /// Height-to-width ratios tiles are clamped to.
@@ -48,21 +73,16 @@ public struct PanelMetrics: Equatable, Sendable {
     /// Gap between the screen edge and the tiles: minimal, like the Dock's.
     public static let edgeGap: CGFloat = 4
 
-    /// How far the app icon overhangs a tile's bottom-left corner.
-    public var iconOverhang: CGFloat { (iconSize * 0.25).rounded(.up) }
-
-    /// Space between the screen edge and the tiles: the minimal gap, plus the icon's overhang
-    /// where that corner faces the edge (left, bottom), plus the tile margin inside a
-    /// background so tiles don't touch its border.
-    public func edgeSideInset(for edge: PanelEdge, background: Bool = false) -> CGFloat {
-        Self.edgeGap + (edge == .left || edge == .bottom ? iconOverhang : 0) + (background ? Self.tileInset : 0)
+    /// Space between the screen edge and the tiles: the minimal gap, plus the panel's own
+    /// margin inside a background so tiles don't touch its border.
+    public static func edgeSideInset(background: Bool = false) -> CGFloat {
+        edgeGap + (background ? edgeInset : 0)
     }
 
-    /// Panel depth perpendicular to its edge: the edge side is minimal, the far side keeps
-    /// room for shadows and the hover lift.
+    /// Panel depth perpendicular to its edge.
     public func thickness(for edge: PanelEdge, background: Bool = false) -> CGFloat {
-        let tile = edge.isVertical ? tileWidth : tileHeight
-        return tile + edgeSideInset(for: edge, background: background) + Self.edgeInset + Self.tileInset
+        let plate = plateSize(imageSize: nil, edge: edge)
+        return (edge.isVertical ? plate.width : plate.height) + Self.edgeSideInset(background: background) + Self.edgeInset
     }
 
     /// Tile size for an image of the given aspect ratio: vertical panels fix the width,
@@ -103,8 +123,8 @@ public enum PanelLayout {
     /// Gap between the panel and windows kept clear of it.
     public static let windowGap: CGFloat = 4
 
-    /// Room at both ends of the tiles for their shadows and overhanging app icons.
-    public static let endInset: CGFloat = PanelMetrics.edgeInset + PanelMetrics.tileInset
+    /// Room at both ends of the tiles.
+    public static let endInset: CGFloat = PanelMetrics.edgeInset
 
     /// `contentLength` is the tiles' natural length along the edge (nil: not measured yet).
     /// Windows are kept clear of the whole edge strip, like the Dock, whatever the tiles' length.
@@ -139,6 +159,20 @@ public enum PanelLayout {
             usable = CGRect(x: vf.minX, y: vf.minY, width: vf.width, height: reserved.minY - vf.minY)
         }
         return PanelFrames(panel: panel, reserved: reserved, usable: usable)
+    }
+
+    /// Where a window of `size` goes to be right beside `panel`, level with the pointer. A window
+    /// too large for the room left keeps its title bar on screen and slides under the panel.
+    public static func originBeside(_ panel: CGRect, size: CGSize, pointer: CGPoint, edge: PanelEdge,
+                                    visibleFrame vf: CGRect, gap: CGFloat = 12) -> CGPoint {
+        let centredX = max(min(pointer.x - size.width / 2, vf.maxX - size.width), vf.minX)
+        let centredY = min(max(pointer.y - size.height / 2, vf.minY), vf.maxY - size.height)
+        switch edge {
+        case .left: return CGPoint(x: max(panel.maxX, min(panel.maxX + gap, vf.maxX - size.width)), y: centredY)
+        case .right: return CGPoint(x: max(panel.minX - gap - size.width, vf.minX), y: centredY)
+        case .bottom: return CGPoint(x: centredX, y: min(panel.maxY + gap, vf.maxY - size.height))
+        case .top: return CGPoint(x: centredX, y: panel.minY - gap - size.height)
+        }
     }
 
     /// `length` along the edge (at most the whole strip), centred on the strip.

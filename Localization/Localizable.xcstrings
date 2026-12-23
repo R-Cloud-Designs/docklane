@@ -66,6 +66,70 @@
         }
       }
     },
+    "%lld unread": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld غير مقروءة"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lldটি অপঠিত"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld sin leer"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld non lus"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld अपठित"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld belum dibaca"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld não lidas"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Непрочитано: %lld"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld okunmamış"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 条未读"
+          }
+        }
+      }
+    },
     "%lld windows · %lld apps": {
       "localizations": {
         "ar": {
@@ -3952,6 +4016,70 @@
         }
       }
     },
+    "It comes beside the panel, ready to use, and goes back when the pointer leaves it. Minimized windows and windows on another desktop show a picture.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تظهر بجانب اللوحة جاهزة للاستخدام، وتعود إلى مكانها عندما يغادرها المؤشر. تظهر النوافذ المصغّرة والنوافذ على سطح مكتب آخر كصورة."
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "এটি প্যানেলের পাশে ব্যবহারের জন্য প্রস্তুত হয়ে আসে, আর পয়েন্টার সরে গেলে ফিরে যায়। মিনিমাইজ করা উইন্ডো ও অন্য ডেস্কটপের উইন্ডোর ছবি দেখানো হয়।"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aparece junto al panel, lista para usar, y vuelve a su sitio cuando el puntero sale de ella. De las ventanas minimizadas y las de otro escritorio se muestra una imagen."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elle vient à côté du panneau, prête à l’emploi, et repart quand le pointeur la quitte. Les fenêtres réduites et celles d’un autre bureau s’affichent en image."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "यह पैनल के बगल में इस्तेमाल के लिए तैयार आती है और पॉइंटर हटने पर वापस चली जाती है। मिनिमाइज़ की गई और दूसरे डेस्कटॉप की विंडो की तस्वीर दिखती है।"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jendela muncul di samping panel, siap digunakan, dan kembali saat penunjuk meninggalkannya. Jendela yang diminimalkan dan jendela di desktop lain ditampilkan sebagai gambar."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ela aparece ao lado do painel, pronta para usar, e volta quando o ponteiro sai dela. Janelas minimizadas e janelas em outra mesa aparecem como imagem."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Оно появляется рядом с панелью, готовое к работе, и возвращается на место, когда указатель его покидает. Свёрнутые окна и окна на другом рабочем столе показываются картинкой."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Panelin yanına kullanıma hazır gelir ve işaretçi ayrılınca yerine döner. Küçültülmüş pencereler ve başka masaüstündeki pencereler resim olarak gösterilir."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "窗口会出现在面板旁边，可直接使用，指针离开后回到原位。最小化的窗口和其他桌面上的窗口显示为画面。"
+          }
+        }
+      }
+    },
     "Keep the panel always visible": {
       "localizations": {
         "ar": {
@@ -6124,6 +6252,70 @@
           "stringUnit": {
             "state": "translated",
             "value": "登录时打开"
+          }
+        }
+      }
+    },
+    "Open the real window": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "فتح النافذة الحقيقية"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "আসল উইন্ডো খুলুন"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abrir la ventana real"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ouvrir la vraie fenêtre"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "असली विंडो खोलें"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buka jendela asli"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abrir a janela real"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открывать настоящее окно"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gerçek pencereyi aç"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开真实窗口"
           }
         }
       }
@@ -10032,6 +10224,70 @@
         }
       }
     },
+    "Shows the app icon, title and activity without a picture.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يعرض أيقونة التطبيق والعنوان والنشاط من دون صورة."
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ছবি ছাড়া অ্যাপের আইকন, শিরোনাম ও কার্যকলাপ দেখায়।"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Muestra el icono de la app, el título y la actividad sin imagen."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Affiche l’icône de l’app, le titre et l’activité sans image."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "बिना तस्वीर के ऐप आइकन, शीर्षक और गतिविधि दिखाता है।"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Menampilkan ikon app, judul, dan aktivitas tanpa gambar."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mostra o ícone do app, o título e a atividade sem imagem."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показывает значок приложения, заголовок и активность без изображения."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uygulama simgesini, başlığı ve etkinliği resim olmadan gösterir."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "显示应用图标、标题和活动状态，不显示画面。"
+          }
+        }
+      }
+    },
     "Small": {
       "localizations": {
         "ar": {
@@ -10092,6 +10348,70 @@
           "stringUnit": {
             "state": "translated",
             "value": "小"
+          }
+        }
+      }
+    },
+    "Small tiles": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "بلاطات صغيرة"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ছোট টাইল"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mosaicos pequeños"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Petites vignettes"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "छोटी टाइलें"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ubin kecil"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Blocos pequenos"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Маленькие плитки"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Küçük kutucuklar"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "小磁贴"
           }
         }
       }
@@ -12396,6 +12716,70 @@
           "stringUnit": {
             "state": "translated",
             "value": "没有“录屏”权限，预览和窗口标题将不再更新，也无法显示其他桌面上的窗口。"
+          }
+        }
+      }
+    },
+    "Working…": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يعمل…"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "কাজ চলছে…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trabajando…"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En activité…"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "काम जारी है…"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sedang bekerja…"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trabalhando…"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Работает…"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Çalışıyor…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在运行…"
           }
         }
       }

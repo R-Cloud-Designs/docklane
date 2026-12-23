@@ -80,6 +80,52 @@ public enum WindowFocuser {
         return true
     }
 
+    // MARK: - Lending a window
+
+    /// Shows `window` on top while `owner` keeps the keyboard. The window server only lifts a
+    /// window above the active app's when its app becomes active, so that app is active for the
+    /// moment it takes (about 30 ms) and then hands over again without moving any window.
+    public static func lift(_ window: DockWindow, keyboardStaysWith owner: DockWindow?) async {
+        await handBack(to: window)
+        if let owner { frontWindow(owner.id, pid: owner.pid, movesWindows: false) }
+    }
+
+    /// Puts `window` in front with the keyboard; returns once it is there.
+    public static func handBack(to window: DockWindow) async {
+        frontWindow(window.id, pid: window.pid)
+        guard window.id != 0 else { return }
+        raiseOnly(window)
+        await wait { $0.first == window.id }
+    }
+
+    /// Stacks `windows` (back to front) on top of `bottom`, under the active app. One at a time:
+    /// every app raises its window at its own pace.
+    public static func stack(_ windows: [DockWindow], on bottom: DockWindow) async {
+        var below = bottom.id
+        for window in windows {
+            raiseOnly(window)
+            await wait { order in
+                guard let mine = order.firstIndex(of: window.id), let other = order.firstIndex(of: below) else { return true }
+                return mine < other
+            }
+            below = window.id
+        }
+    }
+
+    private static func raiseOnly(_ window: DockWindow) {
+        guard let element = AccessibilityInspector.element(for: window.id, pid: window.pid) else { return }
+        AXUIElementPerformAction(element, kAXRaiseAction as CFString)
+    }
+
+    /// Until the normal windows on screen (front to back) are as asked, 150 ms at most.
+    private static func wait(until isDone: ([WindowNumber]) -> Bool) async {
+        for _ in 0..<30 {
+            let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+            if isDone(list.filter { $0[kCGWindowLayer as String] as? Int == 0 }.compactMap { $0[kCGWindowNumber as String] as? WindowNumber }) { return }
+            try? await Task.sleep(for: .milliseconds(5))
+        }
+    }
+
     private static func hasFocus(_ window: DockWindow) -> Bool {
         NSWorkspace.shared.frontmostApplication?.processIdentifier == window.pid
             && AccessibilityInspector.focusedWindowNumber() == window.id
@@ -87,7 +133,9 @@ public enum WindowFocuser {
 
     /// `_SLPSSetFrontProcessWithOptions` + two synthetic event records that make the window
     /// key. Returns false if the private calls are unavailable or rejected.
-    private static func frontWindow(_ number: WindowNumber, pid: pid_t) -> Bool {
+    /// `movesWindows: false` makes the app active but leaves every window where it is.
+    @discardableResult
+    private static func frontWindow(_ number: WindowNumber, pid: pid_t, movesWindows: Bool = true) -> Bool {
         guard let setFront = PrivateSymbols.setFrontProcessWithOptions,
               let postEvent = PrivateSymbols.postEventRecordTo,
               let processForPID = PrivateSymbols.getProcessForPID else { return false }
@@ -95,8 +143,10 @@ public enum WindowFocuser {
         var psn = ProcessSerialNumber()
         guard processForPID(pid, &psn) == noErr else { return false }
         let userGenerated: UInt32 = 0x200
-        guard setFront(&psn, number, userGenerated) == .success else { return false }
+        let noWindows: UInt32 = 0x400
+        guard setFront(&psn, number, movesWindows ? userGenerated : userGenerated | noWindows) == .success else { return false }
 
+        guard number != 0 else { return true }  // an app in front without a window
         var record = [UInt8](repeating: 0, count: 0xF8)
         record[0x04] = 0xF8
         record[0x3A] = 0x10

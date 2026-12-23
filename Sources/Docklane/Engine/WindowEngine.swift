@@ -31,6 +31,8 @@ final class WindowEngine {
     @ObservationIgnored private var hasReadBadges = false
     /// Calls wait while the user is in an audio or video call.
     private(set) var isInCall = false
+    /// Windows whose picture changed twice in a row, until it stays the same.
+    private(set) var busyWindows: Set<WindowNumber> = []
     /// Bundle identifiers of processes playing sound (helpers included).
     private(set) var audioBundles: Set<String> = []
     private(set) var memory: LayoutMemory
@@ -175,6 +177,7 @@ final class WindowEngine {
             captureDates[window.id] = nil
             captureIntervals[window.id] = nil
             captureFailures[window.id] = nil
+            busyWindows.remove(window.id)
             attention.closed(window.id)
         }
         if AppSettings.shared.callForAttention { attention.arranged(WindowCatalog.frontToBack(snapshot)) }
@@ -258,6 +261,7 @@ final class WindowEngine {
     }
 
     private func updateFocus() {
+        guard !WindowLoan.shared.isHandingOver else { return }
         // Docklane's own panels (⌘Tab, menus) are not windows of the list; keep the last real one.
         guard NSWorkspace.shared.frontmostApplication?.processIdentifier != getpid() else { return }
         let focused = AccessibilityInspector.focusedWindowNumber()
@@ -363,8 +367,11 @@ final class WindowEngine {
         let now = Date()
         let playing = Set(windows.filter { AudioActivity.isPlaying($0.bundleID, in: audioBundles) }.map(\.id))
         for id in images.keys where live.contains(id) { captureDates[id] = now }
+        var busy = busyWindows
+        defer { if busy != busyWindows { busyWindows = busy } }
         for (id, image) in images where live.contains(id) {
             let changed = fingerprints[id] != image.fingerprint || thumbnails[id]?.size != image.size
+            if !changed { busy.remove(id) } else if captureIntervals[id] == CaptureCadence.fastest { busy.insert(id) }
             captureIntervals[id] = CaptureCadence.next(after: captureIntervals[id], changed: changed)
             attention.captured(id, changed: changed, ignored: id == focusedWindow || playing.contains(id), at: now)
             guard changed else { continue }
@@ -445,7 +452,7 @@ final class WindowEngine {
         center.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] note in
             let pid = (note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.processIdentifier
             MainActor.assumeIsolated {
-                guard let self else { return }
+                guard let self, !WindowLoan.shared.isHandingOver else { return }
                 if let pid, pid != getpid() {
                     self.recentAppPIDs.removeAll { $0 == pid }
                     self.recentAppPIDs.insert(pid, at: 0)

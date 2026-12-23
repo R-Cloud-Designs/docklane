@@ -108,6 +108,15 @@ public enum WindowActions {
         }
     }
 
+    /// Moves the window to `origin` (Cocoa coordinates, bottom-left) at its own size.
+    public static func move(_ window: DockWindow, to origin: CGPoint, height: CGFloat) {
+        guard let element = AccessibilityInspector.element(for: window.id, pid: window.pid) else { return }
+        var point = CGPoint(x: origin.x, y: (NSScreen.screens.first?.frame.height ?? 0) - origin.y - height)
+        if let value = AXValueCreate(.cgPoint, &point) {
+            AXUIElementSetAttributeValue(element, kAXPositionAttribute as CFString, value)
+        }
+    }
+
     /// The window's frame in Cocoa coordinates (WindowServer bounds are top-left based).
     public static func cocoaFrame(of window: DockWindow) -> CGRect {
         let mainHeight = NSScreen.screens.first?.frame.height ?? 0

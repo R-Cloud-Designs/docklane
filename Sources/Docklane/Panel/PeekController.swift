@@ -10,9 +10,9 @@ final class PeekModel {
     var image: NSImage?
 }
 
-/// Large live preview that appears next to the panel after hovering a tile for a moment, like
-/// the Windows taskbar peek. Refreshes every second while open (redrawn only when the window
-/// changed); click-through.
+/// What hovering a tile opens after a moment: the window itself (see `WindowLoan`), or a large
+/// live preview next to the panel for windows that can't come there. The preview refreshes every
+/// second while open (redrawn only when the window changed); click-through.
 @MainActor
 final class PeekController {
     static let shared = PeekController()
@@ -22,7 +22,7 @@ final class PeekController {
     private var panel: NSPanel?
     private var pending: Task<Void, Never>?
     private var refresher: Task<Void, Never>?
-    private var hovered: WindowNumber?
+    private(set) var hovered: WindowNumber?
 
     /// True while a tile's context menu is open: the preview would cover it.
     private var menuIsOpen = false
@@ -35,7 +35,10 @@ final class PeekController {
     private func watchContextMenus() {
         guard observers.isEmpty else { return }
         if let monitor = NSEvent.addLocalMonitorForEvents(matching: .rightMouseDown, handler: { [weak self] event in
-            MainActor.assumeIsolated { self?.hide() }
+            MainActor.assumeIsolated {
+                self?.hide()
+                Task { await WindowLoan.shared.end() }
+            }
             return event
         }) {
             observers.append(monitor)
@@ -61,12 +64,18 @@ final class PeekController {
         guard !menuIsOpen else { return }
         hovered = window.id
         pending?.cancel()
-        // Already peeking: move to the new tile at once; otherwise wait for the delay.
-        let delay = panel?.isVisible == true ? 0 : AppSettings.shared.peekDelay
+        // Already peeking: move to the new tile at once; otherwise wait for the delay. While a
+        // window is out, the pointer may only cross this tile on its way to that window.
+        let delay = WindowLoan.shared.isOut ? 0.18 : panel?.isVisible == true ? 0 : AppSettings.shared.peekDelay
         pending = Task { [weak self] in
             if delay > 0 { try? await Task.sleep(for: .seconds(delay)) }
             guard !Task.isCancelled, self?.hovered == window.id, self?.menuIsOpen == false else { return }
-            await self?.show(window)
+            if WindowLoan.canLend(window) {
+                self?.hidePreview()
+                Task { await WindowLoan.shared.begin(window) }
+            } else {
+                await self?.show(window)
+            }
         }
     }
 
@@ -90,8 +99,12 @@ final class PeekController {
 
     func hide() {
         pending?.cancel()
-        refresher?.cancel()
         hovered = nil
+        hidePreview()
+    }
+
+    private func hidePreview() {
+        refresher?.cancel()
         panel?.orderOut(nil)
         model.window = nil
         model.image = nil
@@ -225,10 +238,10 @@ private struct PeekView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             .padding(12)
-            .background(VisualEffectView(material: .hudWindow))
+            .background(Plate.veil)
+            .background(VisualEffectView(material: .popover))
             .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(.white.opacity(0.18), lineWidth: 0.5))
-            .environment(\.colorScheme, .dark)
+            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(.white.opacity(0.2), lineWidth: 0.5))
         }
     }
 }

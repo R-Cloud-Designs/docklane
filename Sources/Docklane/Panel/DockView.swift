@@ -13,6 +13,9 @@ struct DockView: View {
     private var engine: WindowEngine { .shared }
     private var settings: AppSettings { .shared }
     @State private var dragging: WindowNumber?
+    /// Natural length of the tiles along the edge.
+    @State private var length: CGFloat?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let metrics = settings.metrics
@@ -29,26 +32,28 @@ struct DockView: View {
                 Color.clear
                     .onAppear { reportLength(0) }
             } else {
-                ViewThatFits(in: edge.isVertical ? .vertical : .horizontal) {
+                // Always the same scroll view: swapping views when the tiles stop fitting would
+                // cut every animation that changes their length.
+                ScrollView(edge.isVertical ? .vertical : .horizontal, showsIndicators: false) {
                     measured(tiles(arrangement, launchers, metrics: metrics, edge: edge, usable: usable), edge: edge)
-                    ScrollView(edge.isVertical ? .vertical : .horizontal, showsIndicators: false) {
-                        measured(tiles(arrangement, launchers, metrics: metrics, edge: edge, usable: usable), edge: edge)
-                    }
                 }
+                .scrollBounceBehavior(.basedOnSize, axes: edge.isVertical ? .vertical : .horizontal)
+                .scrollClipDisabled()
+                .frame(maxWidth: edge.isVertical ? .infinity : length)
             }
         }
         .padding(edge.insets(PanelMetrics.edgeInset,
-                             edgeSide: metrics.edgeSideInset(for: edge)))
+                             edgeSide: PanelMetrics.edgeSideInset(background: settings.showBackground)))
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: edge.isVertical ? .top : .center)
         // Fills the panel window, so the margins around the tiles are inside the card.
         .background {
             if settings.showBackground && !isEmpty {
                 RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .fill(.clear)
-                    .background(VisualEffectView(material: .hudWindow))
+                    .fill(Plate.veil)
+                    .background(VisualEffectView(material: .popover))
                     .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                     .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous)
-                        .strokeBorder(.white.opacity(0.16), lineWidth: 0.5))
+                        .strokeBorder(.white.opacity(0.2), lineWidth: 0.5))
                     .padding(edge.insets(0, edgeSide: PanelMetrics.edgeGap))
             }
         }
@@ -62,6 +67,7 @@ struct DockView: View {
         content.onGeometryChange(for: CGFloat.self) { proxy in
             edge.isVertical ? proxy.size.height : proxy.size.width
         } action: { length in
+            self.length = length
             reportLength(length)
         }
     }
@@ -78,29 +84,34 @@ struct DockView: View {
             : AnyLayout(HStackLayout(spacing: metrics.spacing))
         let carriers = DockOrdering.badgeCarriers(arrangement.open + arrangement.minimized)
         let order = arrangement.open.map(\.id)
+        // One list, so minimizing folds the same tile instead of replacing it.
+        let windows = arrangement.open + arrangement.minimized
 
         stack {
             ForEach(launchers) { app in
                 PinnedTile(app: app, badge: engine.badges[app.bundleID], metrics: metrics)
             }
             if !launchers.isEmpty && !(arrangement.open.isEmpty && arrangement.minimized.isEmpty) {
-                GroupSeparator(edge: edge, metrics: metrics, strong: true)
+                SectionSeparator(edge: edge)
             }
 
-            ForEach(Array(arrangement.open.enumerated()), id: \.element.id) { index, window in
-                if index > 0 && arrangement.open[index - 1].bundleID != window.bundleID {
-                    GroupSeparator(edge: edge, metrics: metrics, strong: false)
+            ForEach(Array(windows.enumerated()), id: \.element.id) { index, window in
+                if index > 0 && index == order.count {
+                    SectionSeparator(edge: edge)
                 }
                 tile(window, badge: carriers.contains(window.id), metrics: metrics, edge: edge, order: order, usable: usable)
+                    .transition(.scale(scale: 0.85).combined(with: .opacity))
             }
-
-            if !arrangement.minimized.isEmpty {
-                if !arrangement.open.isEmpty { GroupSeparator(edge: edge, metrics: metrics, strong: true) }
-                ForEach(arrangement.minimized) { window in
-                    tile(window, badge: carriers.contains(window.id), metrics: metrics, edge: edge, order: order, usable: usable)
+        }
+        .backgroundPreferenceValue(FocusedTile.self) { anchor in
+            GeometryReader { panel in
+                if let anchor {
+                    Plate(frame: panel[anchor], isVertical: edge.isVertical)
                 }
             }
         }
+        .animation(Motion.settle(reduceMotion), value: windows.map(\.id))
+        .animation(Motion.settle(reduceMotion), value: metrics.isSmall)
     }
 
     private func tile(_ window: DockWindow, badge: Bool, metrics: PanelMetrics, edge: PanelEdge,
@@ -114,6 +125,7 @@ struct DockView: View {
             isCalling: engine.isCalling(window, carriesBadge: badge),
             badge: badge ? engine.badges[window.bundleID] : nil,
             isPlayingAudio: badge && engine.isPlayingAudio(window),
+            isBusy: engine.busyWindows.contains(window.id),
             metrics: metrics,
             edge: edge,
             usableFrame: usable
@@ -153,24 +165,15 @@ struct DockView: View {
     }
 }
 
-/// Gap between app groups; a faint line before the pinned / minimized sections (and between
-/// groups when the background is on, like the Dock).
-private struct GroupSeparator: View {
+/// A faint line after the pinned apps and before the minimized windows.
+private struct SectionSeparator: View {
     let edge: PanelEdge
-    let metrics: PanelMetrics
-    let strong: Bool
 
     var body: some View {
-        if strong || AppSettings.shared.showBackground {
-            Capsule()
-                .fill(.white.opacity(strong ? 0.3 : 0.12))
-                .shadow(color: .black.opacity(0.4), radius: 1)
-                .frame(width: edge.isVertical ? metrics.tileWidth * 0.7 : 1,
-                       height: edge.isVertical ? 1 : metrics.tileHeight * 0.7)
-                .padding(edge.isVertical ? .vertical : .horizontal, 2)
-        } else {
-            Color.clear.frame(width: edge.isVertical ? 1 : 4, height: edge.isVertical ? 4 : 1)
-        }
+        Capsule()
+            .fill(.primary.opacity(0.25))
+            .frame(maxWidth: edge.isVertical ? .infinity : 1, maxHeight: edge.isVertical ? 1 : .infinity)
+            .padding(edge.isVertical ? .horizontal : .vertical, 10)
     }
 }
 

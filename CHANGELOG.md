@@ -13,12 +13,20 @@ All notable changes to Docklane are listed here. The format follows
 - Live previews: a thumbnail follows its window about every second while the content changes and
   slows down to every 4 seconds while it stands still (was: every 30 seconds). Off in Low Power
   Mode, and can be turned off in Settings → Appearance
-- Tiles that call: a preview grows, with an orange ring and a bell, when its app gets something
+- Small tiles: the app icon, a short title and one line about the window (unread, playing audio,
+  working, minimized) instead of a picture. Settings → Appearance and the menu bar, off by default
+- Hovering a tile brings the real window beside the panel, ready to use, and puts it back when the
+  pointer leaves it; the keyboard stays with the app in use until you click. Minimized windows and
+  windows on another desktop still show a picture. Can be turned off in Settings → Behavior
+- Tiles that call: a preview grows, on an orange plate with a bell, when its app gets something
   unread or when a window that was busy for a while comes to rest, until you open it. Not during
   calls; can be turned off in Settings → Appearance
 
 ### Changed
 
+- New look for the panel, light and dark: every tile has its icon and title under the picture, and
+  the colour of its plate tells its state. The plate of the active window glides from tile to tile;
+  minimized windows fold up to their title. Motion follows Reduce Motion
 - A full-screen window sent to the Dock (C or M in the window switcher, Minimize in the panel)
   returns to full screen when it is restored, however it is restored
 

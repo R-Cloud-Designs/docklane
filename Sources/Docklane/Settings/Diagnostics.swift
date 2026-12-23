@@ -37,7 +37,8 @@ enum Diagnostics {
         let settings = AppSettings.shared
         report.add("Settings", "edge \(settings.edge.rawValue), auto-hide \(settings.autoHide ? "on" : "off"), "
                    + "switcher \(settings.switcherShortcut.rawValue), desktop switcher \(settings.desktopSwitcherEnabled ? "on" : "off"), "
-                   + "preview \(settings.peekEnabled ? "on" : "off"), keyboard placement \(settings.keyboardPlacement ? "on" : "off")")
+                   + "small tiles \(settings.smallTiles ? "on" : "off"), "
+                    + "preview \(settings.peekEnabled ? (settings.hoverOpensWindow ? "real window" : "on") : "off"), keyboard placement \(settings.keyboardPlacement ? "on" : "off")")
         report.add("Login item", loginItemStatus)
         report.add("App", DiagnosticReport.redacted(bundle.bundlePath)
                    + (bundle.bundlePath.contains("/AppTranslocation/") ? " (translocated: move it to Applications)" : ""))

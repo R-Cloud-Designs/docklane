@@ -266,6 +266,7 @@ final class PanelController {
     private func observeLayout() {
         withObservationTracking {
             _ = settings.size
+            _ = settings.smallTiles
             _ = settings.edge
             _ = settings.autoHide
             _ = settings.hotKey
@@ -311,6 +312,7 @@ final class PanelController {
     private func observeAppearance() {
         withObservationTracking {
             _ = settings.size
+            _ = settings.smallTiles
             _ = settings.edge
             _ = settings.showBackground
             _ = settings.alwaysShowTitles
