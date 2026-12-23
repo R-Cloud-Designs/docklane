@@ -19,6 +19,7 @@ final class LinkTests: XCTestCase {
     func testRequests() {
         XCTAssertEqual(request(#"{"op":"windows"}"#), .windows)
         XCTAssertEqual(request(#"{"op":"focus","id":1234}"#), .focus(1234))
+        XCTAssertEqual(request(#"{"op":"follows"}"#), .follows)
         XCTAssertEqual(request(#"{"op":"marks","marks":[]}"#), .marks([]))
         let two = marks(#"[{"id":7,"state":"working","line":"Writes"},{"bundle":"app","state":"needs"}]"#)
         XCTAssertEqual(two.map(\.id), [7, nil])
@@ -42,6 +43,19 @@ final class LinkTests: XCTestCase {
         XCTAssertNil(marks(#"[{"id":1,"state":"needs","line":" \n"}]"#)[0].line)
         let long = String(repeating: "a", count: 5000)
         XCTAssertEqual(marks(#"[{"id":1,"state":"needs","line":"\#(long)"}]"#)[0].line?.count, 200)
+    }
+
+    func testProgressAndEndAreKeptOnlyWhenTheyMakeSense() {
+        let good = marks(#"[{"id":1,"state":"working","progress":0.4,"endsMs":1798000000000},{"id":2,"state":"done","progress":1},{"id":3,"state":"working"}]"#)
+        XCTAssertEqual(good.map(\.progress), [0.4, 1, nil])
+        XCTAssertEqual(good.map(\.endsMs), [1_798_000_000_000, nil, nil])
+        for extra in [#""progress":1.01,"endsMs":0"#, #""progress":-0.1,"endsMs":-5"#, #""progress":"half","endsMs":1e300"#,
+                      #""progress":null,"endsMs":null"#] {
+            let mark = marks(#"[{"id":1,"state":"working","line":"Writes",\#(extra)}]"#).first
+            XCTAssertEqual(mark?.line, "Writes", "the mark stays: \(extra)")
+            XCTAssertNil(mark?.progress, extra)
+            XCTAssertNil(mark?.endsMs, extra)
+        }
     }
 
     func testMarksGoToTheirTile() {
@@ -100,6 +114,14 @@ final class LinkTests: XCTestCase {
         XCTAssertEqual(list.map { $0["current"] as? Bool }, [true, false, false, true, false, true])
         XCTAssertEqual(list.map { $0["minimized"] as? Bool }, [false, false, false, false, true, false])
         XCTAssertEqual(list.map { $0["focused"] as? Bool }, [true, false, false, false, false, false])
+
+        // Followed windows have the same shape.
+        func object(_ reply: LinkReply) throws -> NSDictionary {
+            try XCTUnwrap(JSONSerialization.jsonObject(with: reply.line) as? NSDictionary)
+        }
+        XCTAssertEqual(try object(.follows([windows[0]], spaces: spaces, focused: 1)), ["ok": true, "follows": [list[0]]] as NSDictionary)
+        XCTAssertEqual(try object(.follow(isOn: false, windows[1], spaces: spaces, focused: 1)),
+                       ["event": "follow", "on": false, "window": list[1]] as NSDictionary)
     }
 }
 
@@ -117,7 +139,7 @@ final class LinkServerTests: XCTestCase {
     override func tearDown() async throws { unlink(path) }
 
     private func startServer() -> Bool {
-        let server = LinkServer { [unowned self] request, client in
+        let server = LinkServer(patience: 1) { [unowned self] request, client in
             switch request {
             case .windows: return .windows([window(1, title: "Notes")], spaces: [], focused: 1)
             case .focus(1): return .ok
@@ -126,6 +148,7 @@ final class LinkServerTests: XCTestCase {
             case .marks(let new):
                 marks.set(new, client: client)
                 return .ok
+            case .follows: return .follows([], spaces: [], focused: nil)
             }
         } closed: { [unowned self] in marks.set([], client: $0) }
         servers.append(server)
@@ -135,7 +158,7 @@ final class LinkServerTests: XCTestCase {
     private func state(_ id: WindowNumber) -> LinkMark.State? { marks.mark(for: [window(id)], badgeCarriers: [])?.state }
 
     private func waitUntil(_ isDone: () -> Bool) async {
-        for _ in 0..<200 where !isDone() { try? await Task.sleep(for: .milliseconds(10)) }
+        for _ in 0..<500 where !isDone() { try? await Task.sleep(for: .milliseconds(10)) }
         XCTAssertTrue(isDone())
     }
 
@@ -192,6 +215,46 @@ final class LinkServerTests: XCTestCase {
         deaf.close()
         await waitUntil { state(1) == nil }
         client.close()
+    }
+
+    func testFollowLinesGoOnlyToWhoAskedAndAfterTheAnswer() async throws {
+        XCTAssertTrue(startServer())
+        let follower = try Client(path), other = try Client(path)
+        _ = await other.ask(#"{"op":"marks","marks":[]}"#)
+        servers[0].tellFollowers(.follow(isOn: true, window(8), spaces: [], focused: nil))
+        let answer = await follower.ask(#"{"op":"follows"}"#)
+        XCTAssertEqual(answer, #"{"follows":[],"ok":true}"#, "and not the change before it")
+        servers[0].tellFollowers(.follow(isOn: true, window(9), spaces: [], focused: nil))
+        servers[0].tellFollowers(.follow(isOn: false, window(9), spaces: [], focused: nil))
+        let on = await follower.readLine(), off = await follower.readLine()
+        XCTAssertTrue(on.contains(#""event":"follow""#) && on.contains(#""on":true"#) && on.contains(#""id":9"#), on)
+        XCTAssertTrue(off.contains(#""on":false"#), off)
+        // It still takes requests, and the other one got nothing in between.
+        let answers = await [follower.ask(#"{"op":"focus","id":1}"#), other.ask(#"{"op":"focus","id":1}"#)]
+        XCTAssertEqual(answers, [#"{"ok":true}"#, #"{"ok":true}"#])
+        follower.close()
+        other.close()
+    }
+
+    func testAFollowerThatDoesNotReadIsDroppedWithoutAWait() async throws {
+        XCTAssertTrue(startServer())
+        let deaf = try Client(path), good = try Client(path)
+        _ = await deaf.ask(#"{"op":"marks","marks":[{"id":1,"state":"needs"}]}"#)
+        _ = await deaf.ask(#"{"op":"follows"}"#)
+        _ = await good.ask(#"{"op":"follows"}"#)
+        let start = ContinuousClock.now
+        for id in 1...500 { servers[0].tellFollowers(.follow(isOn: true, window(WindowNumber(id)), spaces: [], focused: nil)) }
+        XCTAssertLessThan(ContinuousClock.now - start, .milliseconds(200), "sending never waits for a reader")
+        for id in 1...500 {
+            let line = await good.readLine()
+            XCTAssertTrue(line.contains(#""id":\#(id),"#), line)
+        }
+        // Never closed by its own side, yet its connection ends and takes the mark along.
+        await waitUntil { state(1) == nil }
+        let answer = await good.ask(#"{"op":"focus","id":1}"#)
+        XCTAssertEqual(answer, #"{"ok":true}"#)
+        deaf.close()
+        good.close()
     }
 
     func testAStaleSocketIsReplacedAndOnlyForThisUser() async throws {
@@ -263,6 +326,10 @@ private final class Client: Sendable {
 
     nonisolated func ask(_ line: String) async -> String {
         await send(line)
+        return await readLine()
+    }
+
+    nonisolated func readLine() async -> String {
         var answer: [UInt8] = [], byte: UInt8 = 0
         while read(fd, &byte, 1) == 1, byte != UInt8(ascii: "\n") { answer.append(byte) }
         return String(decoding: answer, as: UTF8.self)

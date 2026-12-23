@@ -1,17 +1,20 @@
 import Foundation
 
 /// The local link: another app of the user (Gnomon) asks which windows there are, brings one to
-/// the front and marks tiles. One JSON object per line each way. Pure, unit tested; the socket is
-/// `LinkServer`.
+/// the front, marks tiles and hears which windows the user follows. One JSON object per line each
+/// way. Pure, unit tested; the socket is `LinkServer`.
 ///
 ///     {"op":"windows"}
 ///     {"op":"focus","id":1234}
-///     {"op":"marks","marks":[{"id":1234,"state":"working","line":"Writes the draft"}]}
+///     {"op":"marks","marks":[{"id":1234,"state":"working","line":"Writes the draft","progress":0.4}]}
+///     {"op":"follows"}
 public enum LinkRequest: Equatable, Sendable {
     case windows
     case focus(WindowNumber)
     /// Replaces all marks of the connection.
     case marks([LinkMark])
+    /// The windows the user follows, and from then on every change (`LinkReply.follow`).
+    case follows
 
     private struct Body: Decodable {
         let op: String
@@ -24,6 +27,7 @@ public enum LinkRequest: Equatable, Sendable {
         guard let body = try? JSONDecoder().decode(Body.self, from: line) else { return nil }
         switch (body.op, body.id, body.marks) {
         case ("windows", _, _): self = .windows
+        case ("follows", _, _): self = .follows
         case ("focus", let id?, _): self = .focus(id)
         case ("marks", _, let marks?): self = .marks(marks)
         default: return nil
@@ -40,8 +44,12 @@ public struct LinkMark: Decodable, Equatable, Sendable {
     public let state: State
     /// One short line for the tile; nil when there is nothing to read.
     public let line: String?
+    /// How much is done, 0 to 1.
+    public let progress: Double?
+    /// A guess of when it is done, in Unix milliseconds.
+    public let endsMs: Int64?
 
-    private enum CodingKeys: CodingKey { case id, bundle, state, line }
+    private enum CodingKeys: CodingKey { case id, bundle, state, line, progress, endsMs }
 
     public init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
@@ -51,6 +59,9 @@ public struct LinkMark: Decodable, Equatable, Sendable {
         let text = try values.decodeIfPresent(String.self, forKey: .line)?
             .split(whereSeparator: \.isNewline).joined(separator: " ").trimmingCharacters(in: .whitespaces).prefix(200)
         line = text.flatMap { $0.isEmpty ? nil : String($0) }
+        // Extras: one that makes no sense is left out, the mark stays.
+        progress = (try? values.decode(Double.self, forKey: .progress)).flatMap { (0...1).contains($0) ? $0 : nil }
+        endsMs = (try? values.decode(Int64.self, forKey: .endsMs)).flatMap { $0 > 0 ? $0 : nil }
         if id == nil && bundle == nil {
             throw DecodingError.valueNotFound(WindowNumber.self, .init(codingPath: values.codingPath, debugDescription: "no id or bundle"))
         }
@@ -106,10 +117,14 @@ public struct LinkLines: Sendable {
     }
 }
 
+/// A line to the other app.
 public enum LinkReply: Sendable {
     case ok
     /// `windows` in the order they are listed.
     case windows([DockWindow], spaces: [SpaceInfo], focused: WindowNumber?)
+    case follows([DockWindow], spaces: [SpaceInfo], focused: WindowNumber?)
+    /// Not an answer: the user follows `window`, or no longer does (`isOn`).
+    case follow(isOn: Bool, DockWindow, spaces: [SpaceInfo], focused: WindowNumber?)
     case error(String)
 
     /// The JSON object with its line end.
@@ -120,6 +135,11 @@ public enum LinkReply: Sendable {
         case .error(let reason): body = ["ok": false, "error": reason]
         case .windows(let windows, let spaces, let focused):
             body["windows"] = windows.map { Self.describe($0, spaces: spaces, isFocused: $0.id == focused) }
+        case .follows(let windows, let spaces, let focused):
+            body["follows"] = windows.map { Self.describe($0, spaces: spaces, isFocused: $0.id == focused) }
+        case .follow(let isOn, let window, let spaces, let focused):
+            body = ["event": "follow", "on": isOn,
+                    "window": Self.describe(window, spaces: spaces, isFocused: window.id == focused)]
         }
         let json = try? JSONSerialization.data(withJSONObject: body, options: [.sortedKeys, .withoutEscapingSlashes])
         return (json ?? Data(#"{"ok":false,"error":"no answer"}"#.utf8)) + Data("\n".utf8)

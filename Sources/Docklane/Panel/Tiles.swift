@@ -22,8 +22,6 @@ struct WindowTile: View {
     var isKeyboardSelected = false
     /// Has news: a light runs around it, then an orange line stays, until the window is opened.
     var isCalling = false
-    /// What a linked app does in this window, or wants (then the tile calls).
-    var mark: LinkMark?
     let badge: String?
     var isPlayingAudio = false
     /// Its picture keeps changing (a build, an assistant at work).
@@ -41,7 +39,6 @@ struct WindowTile: View {
     private var appIcon: NSImage? { AppIcons.icon(for: window.pid) }
     private var windowTitle: String { customLabel ?? window.displayTitle }
     private var title: String { group == nil ? windowTitle : window.appName }
-    private var isWorkedIn: Bool { mark?.state == .working && !isCalling }
     private var isFolded: Bool { window.isMinimized || group?.isOpen == true }
     private var isPrivate: Bool { settings.isPrivate(window.bundleID) }
 
@@ -64,11 +61,9 @@ struct WindowTile: View {
             .background(shape.fill(plateFill))
             .background { if group?.isOpen == false { NextInStack() } }
             .overlay { if isCalling && !isFocused { RunningLight() } }
-            .overlay { if isWorkedIn && !isFocused { WorkingLine().allowsHitTesting(false) } }
             .overlay { if isKeyboardSelected { shape.strokeBorder(.primary, lineWidth: 3) } }
             .anchorPreference(key: FocusedTile.self, value: .bounds) { isFocused ? $0 : nil }
             .animation(Motion.settle(reduceMotion), value: isCalling)
-            .animation(Motion.settle(reduceMotion), value: isWorkedIn)
             .animation(Motion.settle(reduceMotion), value: window.isMinimized)
             .animation(Motion.quick(reduceMotion), value: isHovered)
             .animation(Motion.quick(reduceMotion), value: isFocused)
@@ -86,12 +81,11 @@ struct WindowTile: View {
             }
             .onTapGesture(perform: activate)
             .contextMenu { menu }
-            .help([title, mark?.line].compactMap { $0 }.joined(separator: "\n"))
+            .help(title)
             .accessibilityElement(children: .ignore)
-            .accessibilityHint(Text(verbatim: mark?.line ?? ""))
             .accessibilityLabel(group.map { Text(verbatim: "\(window.appName), \(String(localized: "\($0.count) windows"))") }
                 ?? Text(verbatim: window.title.isEmpty ? window.appName : "\(window.appName), \(title)"))
-            .accessibilityValue(isCalling ? Text("Needs attention") : isWorkedIn ? Text("Working…")
+            .accessibilityValue(isCalling ? Text("Needs attention")
                 : window.isMinimized ? Text("Minimized") : (isFocused ? Text("Active") : Text(verbatim: "")))
             .accessibilityAddTraits(.isButton)
             .accessibilityAction(.default) { if let group, !group.isOpen { group.open() } else { activate() } }
@@ -132,8 +126,7 @@ struct WindowTile: View {
                     .opacity(isDimmed ? 0.55 : 1)
             }
             VStack(alignment: .leading, spacing: 1) {
-                // Small tiles have a line of their own for it.
-                Text(verbatim: isHovered && !metrics.isSmall ? mark?.line ?? title : title)
+                Text(verbatim: title)
                     .font(.system(size: metrics.fontSize, weight: .semibold))
                     .foregroundStyle(ink)
                     .lineLimit(1)
@@ -167,9 +160,7 @@ struct WindowTile: View {
 
     /// The most useful fact about the window, for small tiles.
     private var information: String? {
-        if let line = mark?.line { return line }
         if isCalling { return String(localized: "Needs attention") }
-        if isWorkedIn { return String(localized: "Working…") }
         if window.isMinimized { return String(localized: "Minimized") }
         if let count = badge.flatMap({ Int($0) }) { return String(localized: "\(count) unread") }
         if isPlayingAudio { return String(localized: "Playing audio") }
