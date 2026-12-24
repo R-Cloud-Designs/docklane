@@ -58,6 +58,29 @@ final class LinkTests: XCTestCase {
         }
     }
 
+    func testAQuestionIsKeptWholeOrNotAtAll() throws {
+        let good = marks(#"[{"id":1,"state":"needs","line":"Keep it?","key":"q-81","choices":["Yes","No"]},{"id":2,"state":"working","key":"s","choices":["Stop"]}]"#)
+        XCTAssertEqual(good.map(\.question?.key), ["q-81", "s"])
+        XCTAssertEqual(good.map(\.question?.choices), [["Yes", "No"], ["Stop"]])
+        let long = String(repeating: "a", count: 49)
+        for extra in [#""choices":["Yes"]"#, #""key":"q""#, #""key":"","choices":["Yes"]"#, #""key":7,"choices":["Yes"]"#,
+                      #""key":"q","choices":[]"#, #""key":"q","choices":["1","2","3","4","5"]"#, #""key":"q","choices":"Yes""#,
+                      #""key":"q","choices":["Yes"," "]"#, #""key":"q","choices":["Yes\nNo"]"#, #""key":"q","choices":["\#(long)"]"#] {
+            let mark = try XCTUnwrap(marks(#"[{"id":1,"state":"needs","line":"Keep it?",\#(extra)}]"#).first, "the mark stays: \(extra)")
+            XCTAssertEqual(mark.line, "Keep it?")
+            XCTAssertNil(mark.question, extra)
+        }
+
+        var all = LinkMarks()
+        all.set(good, client: 4)
+        XCTAssertEqual(all.client(of: good[0]), 4)
+        XCTAssertTrue(all.asks("q-81", client: 4))
+        XCTAssertFalse(all.asks("q-81", client: 5))
+        all.set([good[1]], client: 4)
+        XCTAssertNil(all.client(of: good[0]))
+        XCTAssertFalse(all.asks("q-81", client: 4))
+    }
+
     func testMarksGoToTheirTile() {
         var all = LinkMarks()
         all.set(marks(#"[{"id":1,"state":"working"},{"bundle":"b","state":"done"},{"id":3,"state":"needs"}]"#), client: 1)
@@ -78,6 +101,15 @@ final class LinkTests: XCTestCase {
         XCTAssertFalse(all.contains(marks(#"[{"id":2,"state":"done","line":"Again"}]"#)[0]), "news, not the mark that was read")
         all.set([], client: 1)
         XCTAssertEqual(all, LinkMarks())
+    }
+
+    func testAppsThatCall() {
+        var all = LinkMarks()
+        all.set(marks(#"[{"bundle":"asks","state":"needs"},{"bundle":"works","state":"working"},{"id":1,"bundle":"window","state":"needs"}]"#), client: 1)
+        all.set(marks(#"[{"bundle":"ready","state":"done"}]"#), client: 2)
+        XCTAssertEqual(all.callingApps, ["asks", "ready"], "work, and what a window asks, need no tile of their own")
+        let app = DockWindow.appWithoutWindows(pid: 9, bundleID: "asks", appName: "Asks")
+        XCTAssertEqual(all.mark(for: [app], badgeCarriers: [app.id])?.state, .needs)
     }
 
     func testLines() {
@@ -116,6 +148,9 @@ final class LinkTests: XCTestCase {
         XCTAssertEqual(list.map { $0["current"] as? Bool }, [true, false, false, true, false, true])
         XCTAssertEqual(list.map { $0["minimized"] as? Bool }, [false, false, false, false, true, false])
         XCTAssertEqual(list.map { $0["focused"] as? Bool }, [true, false, false, false, false, false])
+
+        XCTAssertLessThan(LinkReply.windows([window(1, title: String(repeating: "é", count: 70_000))], spaces: [], focused: nil).line.count,
+                          LinkLines.limit, "a long title does not make the line too long")
 
         // Followed windows have the same shape.
         func object(_ reply: LinkReply) throws -> NSDictionary {
@@ -238,6 +273,36 @@ final class LinkServerTests: XCTestCase {
         other.close()
     }
 
+    func testAnAnswerGoesOnlyToWhoAsked() async throws {
+        XCTAssertTrue(startServer())
+        let other = try Client(path), asker = try Client(path)
+        _ = await other.ask(#"{"op":"marks","marks":[{"id":2,"state":"needs","key":"q","choices":["Yes"]}]}"#)
+        _ = await asker.ask(#"{"op":"marks","marks":[{"id":1,"state":"needs","key":"q","choices":["Yes","No"]}]}"#)
+        let mark = try XCTUnwrap(marks.mark(for: [window(1)], badgeCarriers: []))
+        servers[0].tell(try XCTUnwrap(marks.client(of: mark)), .answer(key: "q", choice: 1, text: "No"))
+        let line = await asker.readLine()
+        XCTAssertEqual(line, #"{"choice":1,"event":"answer","key":"q","text":"No"}"#)
+        let next = await other.ask(#"{"op":"focus","id":1}"#)
+        XCTAssertEqual(next, #"{"ok":true}"#, "and nothing before it")
+        asker.close()
+        other.close()
+    }
+
+    /// Its connection cannot be told to raise no signal any more: an answer would end the app.
+    func testAClientThatIsGoneBeforeItIsLetIn() async throws {
+        XCTAssertTrue(startServer())
+        for _ in 0..<10 {
+            // No pause for the main actor in between, so the server sees it only when it is closed.
+            let client = try Client(path)
+            client.sendNow(#"{"op":"windows"}"#)
+            client.close()
+        }
+        let client = try Client(path)
+        let answer = await client.ask(#"{"op":"focus","id":1}"#)
+        XCTAssertEqual(answer, #"{"ok":true}"#)
+        client.close()
+    }
+
     func testAFollowerThatDoesNotReadIsDroppedWithoutAWait() async throws {
         XCTAssertTrue(startServer())
         let deaf = try Client(path), good = try Client(path)
@@ -316,7 +381,9 @@ private final class Client: Sendable {
 
     func close() { _ = Darwin.close(fd) }
 
-    nonisolated func send(_ line: String) async {
+    nonisolated func send(_ line: String) async { sendNow(line) }
+
+    func sendNow(_ line: String) {
         let bytes = Array((line + "\n").utf8)
         var sent = 0
         while sent < bytes.count {

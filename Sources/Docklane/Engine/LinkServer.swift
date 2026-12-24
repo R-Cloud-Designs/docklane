@@ -1,5 +1,5 @@
+import AppKit
 import DocklaneCore
-import Foundation
 import Observation
 import os
 
@@ -15,11 +15,14 @@ final class GnomonLink {
     private var marks = LinkMarks() {
         didSet {
             read.removeAll { !marks.contains($0) }
+            answers.removeAll { !marks.asks($0.key, client: $0.client) }
             if let focused = WindowEngine.shared.focusedWindow { opened(focused) }
         }
     }
     /// "Done" marks of windows the user opened since: they have nothing more to say.
     private var read: [LinkMark] = []
+    /// What the user answered, for as long as the question is asked.
+    private var answers: [(client: Int, key: String, choice: Int)] = []
     @ObservationIgnored private lazy var server = LinkServer { [unowned self] in
         await answer($0, client: $1)
     } closed: { [unowned self] in
@@ -33,13 +36,47 @@ final class GnomonLink {
         let folder = URL.applicationSupportDirectory.appending(path: "Docklane")
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true,
                                                  attributes: [.posixPermissions: 0o700])
-        server.start(at: folder.appending(path: "link.sock").path(percentEncoded: false))
+        let path = folder.appending(path: "link.sock").path(percentEncoded: false)
+        Task {
+            // After "Restart Docklane" the old one still has the link for a moment.
+            while !server.start(at: path) { try? await Task.sleep(for: .seconds(5)) }
+        }
     }
 
     /// What a linked app says about the tile of `windows`, see `LinkMarks`.
     func mark(for windows: [DockWindow], badgeCarriers: Set<WindowNumber>) -> LinkMark? {
         let mark = marks.mark(for: windows, badgeCarriers: badgeCarriers)
         return mark.flatMap { read.contains($0) ? nil : $0 }
+    }
+
+    /// Stand-ins for apps that call but own none of `windows` (Gnomon lives in the menu bar), so what
+    /// they ask has a tile too.
+    func callers(without windows: [DockWindow]) -> [DockWindow] {
+        let apps = marks.callingApps.sorted().compactMap { bundleID in
+            NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first.map {
+                WindowlessApps.App(pid: $0.processIdentifier, bundleID: bundleID, name: $0.localizedName ?? bundleID)
+            }
+        }
+        return WindowlessApps.standIns(apps: apps, windows: windows, recentPIDs: []).filter { mark(for: [$0], badgeCarriers: [$0.id]) != nil }
+    }
+
+    /// The user opened the app itself: what is done has nothing more to say.
+    func openedApp(_ mark: LinkMark?) {
+        if let mark, mark.state == .done { read.append(mark) }
+    }
+
+    /// The choice the user made for the question of `mark`; nil while it is open.
+    func answered(_ mark: LinkMark) -> Int? {
+        guard let key = mark.question?.key, let client = marks.client(of: mark) else { return nil }
+        return answers.first { $0.client == client && $0.key == key }?.choice
+    }
+
+    /// Tells the app that asked, and only that one. Once per question: what comes of it, it says itself.
+    func choose(_ choice: Int, of mark: LinkMark) {
+        guard let question = mark.question, question.choices.indices.contains(choice), answered(mark) == nil,
+              let client = marks.client(of: mark) else { return }
+        answers.append((client, question.key, choice))
+        server.tell(client, .answer(key: question.key, choice: choice, text: question.choices[choice]))
     }
 
     /// The user looks at `window`: what is done there needs no call, and no follow, any more.
@@ -110,7 +147,8 @@ final class LinkServer {
     private var openClients = 0
     private var lastClient = 0
     /// Connections that sent `follows`.
-    private var followers: [Int: LinkOutlet] = [:]
+    private var followers: Set<Int> = []
+    private var outlets: [Int: LinkOutlet] = [:]
 
     /// `patience`: how long a client may leave a line unread before it is let go.
     /// `closed`: the connection of `client` ended, after its last answer.
@@ -152,8 +190,10 @@ final class LinkServer {
 
     /// Never waits: every connection sends on its own queue.
     func tellFollowers(_ line: LinkReply) {
-        for outlet in followers.values { outlet.put(line) }
+        for client in followers { tell(client, line) }
     }
+
+    func tell(_ client: Int, _ line: LinkReply) { outlets[client]?.put(line) }
 
     private func accept(from listener: Int32) {
         let fd = Darwin.accept(listener, nil, nil)
@@ -167,17 +207,23 @@ final class LinkServer {
         _ = fcntl(fd, F_SETFL, 0)
         var on: Int32 = 1
         var limit = timeval(tv_sec: Int(patience), tv_usec: Int32(patience.truncatingRemainder(dividingBy: 1) * 1_000_000))
-        setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &on, socklen_t(MemoryLayout<Int32>.size))
+        // It fails when the client is gone already; the answer would then end Docklane.
+        guard setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &on, socklen_t(MemoryLayout<Int32>.size)) == 0 else {
+            close(fd)
+            return
+        }
         setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &limit, socklen_t(MemoryLayout<timeval>.size))
 
         openClients += 1
         lastClient += 1
         let client = lastClient, outlet = LinkOutlet(fd)
+        outlets[client] = outlet
         Thread.detachNewThread {
             self.serve(fd, client: client, outlet: outlet)
             Task { @MainActor in
                 self.openClients -= 1
-                self.followers[client] = nil
+                self.followers.remove(client)
+                self.outlets[client] = nil
                 outlet.close()
                 self.closed(client)
             }
@@ -209,7 +255,7 @@ final class LinkServer {
         Task { @MainActor in
             let reply = await answer(request, client)
             // Together with the answer: no change after it is missed, and none goes out before it.
-            if request == .follows { followers[client] = outlet }
+            if request == .follows { followers.insert(client) }
             outlet.put(reply)
             done.signal()
         }

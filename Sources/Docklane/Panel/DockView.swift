@@ -26,9 +26,10 @@ struct DockView: View {
         let windowsHere = engine.panelWindows(screenFrame: screenFrame, isMainScreen: isMainScreen, isOnlyScreen: isOnlyScreen)
         let arrangement = DockOrdering.arrange(windowsHere, pinned: settings.pinnedApps,
                                                manualOrder: engine.memory.manualOrder)
-        let launchers = pinnedLaunchers
+        let callers = isMainScreen ? GnomonLink.shared.callers(without: shownWindows) : []
+        let launchers = pinnedLaunchers.filter { app in !callers.contains { $0.bundleID == app.bundleID } }
         let usable = usableFrame
-        let isEmpty = arrangement.open.isEmpty && arrangement.minimized.isEmpty && launchers.isEmpty
+        let isEmpty = arrangement.open.isEmpty && arrangement.minimized.isEmpty && launchers.isEmpty && callers.isEmpty
 
         Group {
             if isEmpty {
@@ -39,7 +40,8 @@ struct DockView: View {
                 // cut every animation that changes their length.
                 ScrollViewReader { scroller in
                     ScrollView(edge.isVertical ? .vertical : .horizontal, showsIndicators: false) {
-                        measured(tiles(arrangement, launchers, metrics: metrics, edge: edge, usable: usable), edge: edge)
+                        measured(tiles(arrangement, launchers, callers, metrics: metrics, edge: edge, usable: usable), edge: edge)
+                            .takesFirstClick()
                     }
                     // A group at the end of a full panel opens past its edge.
                     .onChange(of: openStacks) { old, new in
@@ -87,7 +89,7 @@ struct DockView: View {
     }
 
     @ViewBuilder
-    private func tiles(_ arrangement: DockOrdering.Arrangement, _ launchers: [PinnedApp],
+    private func tiles(_ arrangement: DockOrdering.Arrangement, _ launchers: [PinnedApp], _ callers: [DockWindow],
                        metrics: PanelMetrics, edge: PanelEdge, usable: CGRect) -> some View {
         let layout = edge.isVertical
             ? AnyLayout(VStackLayout(spacing: metrics.spacing))
@@ -101,6 +103,14 @@ struct DockView: View {
         let open = Set(stacks.filter { isOpen($0) }.map(\.id))
 
         layout {
+            // First, where a full panel still shows them.
+            ForEach(callers) { app in
+                WindowTile(window: app, image: nil, customLabel: nil, isFocused: false,
+                           isCalling: engine.isCalling(app, carriesBadge: true), badge: engine.badges[app.bundleID],
+                           mark: GnomonLink.shared.mark(for: [app], badgeCarriers: [app.id]),
+                           metrics: metrics, edge: edge, usableFrame: usable)
+                    .transition(.scale(scale: 0.85).combined(with: .opacity))
+            }
             ForEach(launchers) { app in
                 PinnedTile(app: app, badge: engine.badges[app.bundleID], metrics: metrics)
             }
@@ -144,7 +154,7 @@ struct DockView: View {
                 }
             }
         }
-        .animation(Motion.settle(reduceMotion), value: windows.map(\.id))
+        .animation(Motion.settle(reduceMotion), value: (callers + windows).map(\.id))
         .animation(Motion.settle(reduceMotion), value: open)
         .animation(Motion.settle(reduceMotion), value: metrics.isSmall)
         .onHover(perform: pointerMoved)
@@ -155,7 +165,7 @@ struct DockView: View {
         let badge = carriers.contains(window.id)
         return draggable(WindowTile(
             window: window,
-            image: engine.thumbnails[window.id],
+            image: engine.tilePicture(of: window.id),
             customLabel: engine.label(for: window),
             isFocused: engine.focusedWindow == window.id,
             isKeyboardSelected: PanelController.shared.navigationSelection == window.id,
@@ -178,7 +188,7 @@ struct DockView: View {
         let follows = isOpen ? [] : stack.windows.compactMap { engine.follows[$0.id] }
         return draggable(WindowTile(
             window: window,
-            image: engine.thumbnails[window.id],
+            image: engine.tilePicture(of: window.id),
             customLabel: engine.label(for: window),
             isFocused: !isOpen && stack.windows.contains { $0.id == engine.focusedWindow },
             isCalling: !isOpen && stack.windows.contains { engine.isCalling($0, carriesBadge: carriers.contains($0.id)) },
@@ -235,13 +245,16 @@ struct DockView: View {
 
     // MARK: - Data
 
+    /// Only windows the panels can show count: with "current desktop only", an app whose windows
+    /// are all elsewhere still gets its launcher instead of vanishing.
+    private var shownWindows: [DockWindow] {
+        settings.panelCurrentDesktopOnly ? engine.windows.filter { $0.space == .current } : engine.windows
+    }
+
     /// Pinned apps without any window get a launcher tile (main display only, unless set).
     private var pinnedLaunchers: [PinnedApp] {
         guard isMainScreen || settings.pinnedOnAllDisplays else { return [] }
-        // Only windows the panels can show count: with "current desktop only", an app whose
-        // windows are all elsewhere still gets its launcher instead of vanishing.
-        let shown = settings.panelCurrentDesktopOnly ? engine.windows.filter { $0.space == .current } : engine.windows
-        let withWindows = Set(shown.map(\.bundleID))
+        let withWindows = Set(shownWindows.map(\.bundleID))
         return settings.pinnedApps.filter { !withWindows.contains($0) }.compactMap(PinnedApp.init)
     }
 

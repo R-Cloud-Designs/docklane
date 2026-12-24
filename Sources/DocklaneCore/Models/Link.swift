@@ -1,12 +1,14 @@
 import Foundation
 
 /// The local link: another app of the user (Gnomon) asks which windows there are, brings one to
-/// the front, marks tiles and hears which windows the user follows. One JSON object per line each
+/// the front, marks tiles, hears which windows the user follows and what the user answers on a
+/// tile. One JSON object per line each
 /// way. Pure, unit tested; the socket is `LinkServer`.
 ///
 ///     {"op":"windows"}
 ///     {"op":"focus","id":1234}
 ///     {"op":"marks","marks":[{"id":1234,"state":"working","line":"Writes the draft","progress":0.4}]}
+///     {"op":"marks","marks":[{"id":1234,"state":"needs","line":"Keep it?","key":"q-81","choices":["Yes","No"]}]}
 ///     {"op":"follows"}
 public enum LinkRequest: Equatable, Sendable {
     case windows
@@ -39,6 +41,22 @@ public enum LinkRequest: Equatable, Sendable {
 public struct LinkMark: Decodable, Equatable, Sendable {
     public enum State: String, Decodable, Sendable { case working, needs, done }
 
+    /// What the user can answer on the tile. `key` tells the other app which question it was.
+    public struct Question: Equatable, Sendable {
+        public let key: String
+        public let choices: [String]
+
+        /// Nil when it is not a question a tile can show: nothing is cut, so the user never
+        /// answers half of it.
+        init?(key: String?, choices: [String]?) {
+            guard let key, let choices, (1...100).contains(key.count), (1...4).contains(choices.count),
+                  choices.allSatisfy({ (1...48).contains($0.count) && !$0.contains(where: \.isNewline)
+                      && !$0.allSatisfy(\.isWhitespace) }) else { return nil }
+            self.key = key
+            self.choices = choices
+        }
+    }
+
     public let id: WindowNumber?
     public let bundle: String?
     public let state: State
@@ -48,8 +66,9 @@ public struct LinkMark: Decodable, Equatable, Sendable {
     public let progress: Double?
     /// A guess of when it is done, in Unix milliseconds.
     public let endsMs: Int64?
+    public let question: Question?
 
-    private enum CodingKeys: CodingKey { case id, bundle, state, line, progress, endsMs }
+    private enum CodingKeys: CodingKey { case id, bundle, state, line, progress, endsMs, key, choices }
 
     public init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
@@ -62,6 +81,8 @@ public struct LinkMark: Decodable, Equatable, Sendable {
         // Extras: one that makes no sense is left out, the mark stays.
         progress = (try? values.decode(Double.self, forKey: .progress)).flatMap { (0...1).contains($0) ? $0 : nil }
         endsMs = (try? values.decode(Int64.self, forKey: .endsMs)).flatMap { $0 > 0 ? $0 : nil }
+        question = Question(key: try? values.decode(String.self, forKey: .key),
+                            choices: try? values.decode([String].self, forKey: .choices))
         if id == nil && bundle == nil {
             throw DecodingError.valueNotFound(WindowNumber.self, .init(codingPath: values.codingPath, debugDescription: "no id or bundle"))
         }
@@ -77,6 +98,17 @@ public struct LinkMarks: Equatable, Sendable {
     public mutating func set(_ marks: [LinkMark], client: Int) { byClient[client] = marks.isEmpty ? nil : marks }
 
     public func contains(_ mark: LinkMark) -> Bool { byClient.values.contains { $0.contains(mark) } }
+
+    /// Bundle ids of the apps that ask or finished something, whatever window it is about.
+    public var callingApps: Set<String> {
+        Set(byClient.values.joined().filter { $0.id == nil && $0.state != .working }.compactMap(\.bundle))
+    }
+
+    /// The connection that set `mark`.
+    public func client(of mark: LinkMark) -> Int? { byClient.keys.sorted().first { byClient[$0]?.contains(mark) == true } }
+
+    /// Whether `client` still asks the question with this key.
+    public func asks(_ key: String, client: Int) -> Bool { byClient[client]?.contains { $0.question?.key == key } == true }
 
     /// The mark of a tile that stands for `windows`; the loudest when there are several. A mark for
     /// an app shows where its badge does (`badgeCarriers`).
@@ -127,6 +159,8 @@ public enum LinkReply: Sendable {
     case follows([DockWindow], spaces: [SpaceInfo], focused: WindowNumber?)
     /// Not an answer: the user follows `window`, or no longer does (`isOn`).
     case follow(isOn: Bool, DockWindow, spaces: [SpaceInfo], focused: WindowNumber?)
+    /// Not an answer to a request: the user clicked a choice (counted from 0) of the question `key`.
+    case answer(key: String, choice: Int, text: String)
     case error(String)
 
     /// The JSON object with its line end.
@@ -139,6 +173,8 @@ public enum LinkReply: Sendable {
             body["windows"] = windows.map { Self.describe($0, spaces: spaces, isFocused: $0.id == focused) }
         case .follows(let windows, let spaces, let focused):
             body["follows"] = windows.map { Self.describe($0, spaces: spaces, isFocused: $0.id == focused) }
+        case .answer(let key, let choice, let text):
+            body = ["event": "answer", "key": key, "choice": choice, "text": text]
         case .follow(let isOn, let window, let spaces, let focused):
             body = ["event": "follow", "on": isOn,
                     "window": Self.describe(window, spaces: spaces, isFocused: window.id == focused)]
@@ -153,7 +189,8 @@ public enum LinkReply: Sendable {
         let its = spaces.filter { window.spaceIDs.contains($0.id) }
         let space = its.first(where: \.isShown) ?? its.first
         return [
-            "id": window.id, "pid": window.pid, "app": window.appName, "bundle": window.bundleID, "title": window.title,
+            "id": window.id, "pid": window.pid, "app": window.appName, "bundle": window.bundleID,
+            "title": String(window.title.prefix(500)),
             "desktop": space?.desktopNumber as Any? ?? NSNull(),
             "fullScreen": space?.isFullScreen ?? false,
             "current": space?.isShown ?? window.isOnScreen,

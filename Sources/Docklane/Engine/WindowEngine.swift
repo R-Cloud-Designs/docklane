@@ -17,6 +17,9 @@ final class WindowEngine {
 
     private(set) var windows: [DockWindow] = []
     private(set) var thumbnails: [WindowNumber: NSImage] = [:]
+    /// Tiles of windows shown live elsewhere stand still. Captures go on: Follow and calls need them.
+    private var heldPictures: [WindowNumber: NSImage] = [:]
+    @ObservationIgnored private var holds: [WindowNumber: Int] = [:]
     private(set) var focusedWindow: WindowNumber?
     /// Every desktop and full-screen space, in Mission Control order.
     private(set) var spaces: [SpaceInfo] = []
@@ -254,7 +257,7 @@ final class WindowEngine {
         let mark = GnomonLink.shared.mark(for: [window], badgeCarriers: carriesBadge ? [window.id] : [])
         // Still, but known to be at work: a silent step.
         let isAtWork = mark?.state == .working && mark?.id == window.id
-        let hasNews = mark?.state == .needs || mark?.state == .done
+        let hasNews = mark.map { $0.state != .working && GnomonLink.shared.answered($0) == nil } ?? false
         // The user asked for this one, whatever the setting says about the others.
         if let follow = follows[window.id], hasNews || (follow.quietSince != nil && !isAtWork) { return true }
         guard AppSettings.shared.callForAttention else { return false }
@@ -340,6 +343,19 @@ final class WindowEngine {
     private func byRecency(_ source: [DockWindow]) -> [DockWindow] { recentWindows.sorted(source) }
 
     // MARK: - Thumbnails
+
+    func tilePicture(of id: WindowNumber) -> NSImage? { heldPictures[id] ?? thumbnails[id] }
+
+    func holdTile(of id: WindowNumber) {
+        holds[id, default: 0] += 1
+        if holds[id] == 1 { heldPictures[id] = thumbnails[id] }
+    }
+
+    func releaseTile(of id: WindowNumber) {
+        guard let count = holds[id] else { return }
+        holds[id] = count > 1 ? count - 1 : nil
+        if count == 1 { heldPictures[id] = nil }
+    }
 
     func refreshAllThumbnails() {
         lastFullRefresh = Date()

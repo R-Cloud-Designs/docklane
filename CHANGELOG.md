@@ -28,12 +28,20 @@ All notable changes to Docklane are listed here. The format follows
   -bool YES`): another app of yours can list and focus windows, hear which ones you follow, and tell
   what goes on in them. The edge of a tile then fills with the real progress, and the tile shows the
   time left and calls when the work is done or needs you
+- Answer on the tile: a question of the linked app shows on the tile of its window with up to four
+  buttons, and the click goes back to that app only. Clicks made by a program never answer. An app
+  without windows gets a small tile at the start of the panel while it asks or has news
 - Groups: windows of one app share a tile with their number. It opens when you hover over it and
   closes when the pointer leaves the panel; a click goes to the window of the app you used last.
   Can be turned off in Settings → Appearance
 
 ### Changed
 
+- A pinned app opens with the first click while another app is in front, not with the second (macOS 15
+  and later)
+- A pinned live preview goes away while its own window is in use, and comes back when you leave it
+- The large preview (was: one picture a second) and pinned live previews (was: 10) show the window in
+  real time, also from another desktop, and always the whole window. Its tile stands still meanwhile
 - The panel hides while its display shows a full-screen window; the keyboard shortcut still opens it
   there. Can be turned off in Settings → Behavior
 - New look for the panel, light and dark: every tile has its icon and title under the picture, and
@@ -47,6 +55,7 @@ All notable changes to Docklane are listed here. The format follows
 
 ### Fixed
 
+- Hovering a tile sometimes opened nothing until Docklane was restarted, when the end of a menu was missed
 - A window put back under the panel within three seconds stayed there, and windows were moved
   while they were still being dragged
 - Chrome and other apps with "enhanced user interface" on slid slowly to where Docklane put them

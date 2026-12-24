@@ -42,3 +42,11 @@ final class DockPanel: NSPanel {
 final class FirstClickHostingView<Content: View>: NSHostingView<Content> {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }
+
+extension View {
+    /// The same for taps inside a scroll view, which has a view of its own that swallows them.
+    @ViewBuilder
+    func takesFirstClick() -> some View {
+        if #available(macOS 15, *) { allowsWindowActivationEvents(true) } else { self }
+    }
+}

@@ -43,7 +43,7 @@ struct WindowTile: View {
     private var appIcon: NSImage? { AppIcons.icon(for: window.pid) }
     private var windowTitle: String { customLabel ?? window.displayTitle }
     private var title: String { group == nil ? windowTitle : window.appName }
-    private var isFolded: Bool { window.isMinimized || group?.isOpen == true }
+    private var isFolded: Bool { window.isMinimized || window.isAppWithoutWindows || group?.isOpen == true }
     private var isPrivate: Bool { settings.isPrivate(window.bundleID) }
 
     var body: some View {
@@ -53,15 +53,29 @@ struct WindowTile: View {
                              height: size.height - PanelMetrics.pictureInset - metrics.captionHeight)
         let showsPicture = !metrics.isSmall && picture.height > 0
 
-        VStack(spacing: 0) {
+        let asks = mark?.question != nil, isWide = asks && !edge.isVertical
+        // Small tiles have the question beside or under the caption, the others on the picture.
+        let layout = isWide && !showsPicture ? AnyLayout(HStackLayout(spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
+
+        layout {
             if showsPicture {
                 pictureView(picture)
                     .padding([.top, .horizontal], PanelMetrics.pictureInset)
                     .transition(.opacity)
             }
-            caption.frame(height: showsPicture ? metrics.captionHeight : size.height)
+            caption
+                .frame(idealWidth: size.width, maxWidth: isWide && !showsPicture ? size.width : .infinity)
+                .frame(height: showsPicture ? metrics.captionHeight : size.height)
+            if asks && !showsPicture {
+                answerCard
+                    .clipShape(RoundedRectangle(cornerRadius: Plate.corner - PanelMetrics.pictureInset, style: .continuous))
+                    .padding(isWide ? [.trailing] : [.horizontal, .bottom], PanelMetrics.pictureInset)
+                    .transition(.opacity)
+            }
         }
-            .frame(width: size.width, height: size.height)
+            // A question makes its tile longer along the edge, never deeper.
+            .fixedSize(horizontal: isWide, vertical: asks && !isWide)
+            .frame(width: isWide ? nil : size.width, height: asks && !isWide ? nil : size.height)
             .background(shape.fill(plateFill))
             .background { if group?.isOpen == false { NextInStack() } }
             .overlay {
@@ -79,12 +93,13 @@ struct WindowTile: View {
             .animation(Motion.settle(reduceMotion), value: isCalling)
             .animation(Motion.settle(reduceMotion), value: follow != nil || isAtWork)
             .animation(Motion.settle(reduceMotion), value: window.isMinimized)
+            .animation(Motion.settle(reduceMotion), value: asks)
             .animation(Motion.quick(reduceMotion), value: isHovered)
             .animation(Motion.quick(reduceMotion), value: isFocused)
             .contentShape(Rectangle())
             .onHover { isInside in
                 isHovered = isInside
-                guard group == nil else { return }
+                guard group == nil, !window.isAppWithoutWindows else { return }
                 if isInside { PeekController.shared.hoverBegan(window) } else { PeekController.shared.hoverEnded(window) }
             }
             // Passing over a group does not open it.
@@ -103,6 +118,14 @@ struct WindowTile: View {
                 : window.isMinimized ? Text("Minimized") : (isFocused ? Text("Active") : Text(verbatim: ""))))
             .accessibilityAddTraits(.isButton)
             .accessibilityAction(.default) { if let group, !group.isOpen { group.open() } else { activate() } }
+            .accessibilityActions {
+                // Any program can press these, Gnomon too, so they are there only for VoiceOver.
+                if NSWorkspace.shared.isVoiceOverEnabled, let mark, let question = mark.question, GnomonLink.shared.answered(mark) == nil {
+                    ForEach(Array(question.choices.enumerated()), id: \.offset) { index, text in
+                        Button { GnomonLink.shared.choose(index, of: mark) } label: { Text(verbatim: text) }
+                    }
+                }
+            }
     }
 
     // MARK: Look
@@ -120,8 +143,7 @@ struct WindowTile: View {
 
     private func pictureView(_ size: CGSize) -> some View {
         let shape = RoundedRectangle(cornerRadius: Plate.corner - PanelMetrics.pictureInset, style: .continuous)
-        return content(size)
-            .frame(width: size.width, height: size.height)
+        return picture(size)
             .clipShape(shape)
             .overlay(shape.strokeBorder(.primary.opacity(0.14), lineWidth: 0.5))
             .overlay(alignment: .topLeading) {
@@ -133,6 +155,26 @@ struct WindowTile: View {
             .scaleEffect(isHovered && !reduceMotion ? 1.02 : 1, anchor: .bottom)
     }
 
+    @ViewBuilder
+    private func picture(_ size: CGSize) -> some View {
+        if mark?.question != nil {
+            answerCard
+                .frame(minWidth: size.width, minHeight: size.height, maxHeight: edge.isVertical ? nil : size.height, alignment: .bottom)
+                .background { GeometryReader { content($0.size) } }
+        } else {
+            content(size).frame(width: size.width, height: size.height)
+        }
+    }
+
+    @ViewBuilder
+    private var answerCard: some View {
+        if let mark, let question = mark.question {
+            AnswerCard(question: question, line: mark.line, answered: GnomonLink.shared.answered(mark), fontSize: metrics.fontSize,
+                       isWide: !edge.isVertical, isOneRow: metrics.isSmall && !edge.isVertical,
+                       choose: { GnomonLink.shared.choose($0, of: mark) }, open: activate)
+        }
+    }
+
     private var caption: some View {
         HStack(spacing: 7) {
             if let appIcon {
@@ -141,13 +183,15 @@ struct WindowTile: View {
             }
             VStack(alignment: .leading, spacing: 1) {
                 // A large tile has one line; its picture and icon tell which window it is.
-                Text(verbatim: metrics.isSmall ? title : mark?.line ?? title)
+                Text(verbatim: metrics.isSmall || mark?.question != nil ? title : mark?.line ?? title)
                     .font(.system(size: metrics.fontSize, weight: .semibold))
                     .foregroundStyle(ink)
                     .lineLimit(1)
                 if metrics.isSmall {
                     Group {
-                        if let follow, mark == nil, follow.quietSince == nil {
+                        if mark?.question != nil {
+                            Text(verbatim: information ?? "")
+                        } else if let follow, mark == nil, follow.quietSince == nil {
                             time(of: follow)
                         } else if follow != nil || mark != nil {
                             ticking { Text(verbatim: status(.narrow) ?? "") }
@@ -160,7 +204,7 @@ struct WindowTile: View {
                     .lineLimit(1)
                 }
             }
-            .opacity(metrics.isSmall || settings.alwaysShowTitles || isHovered || isFocused || isCalling || mark?.line != nil ? 1 : 0)
+            .opacity(metrics.isSmall || settings.alwaysShowTitles || isHovered || isFocused || isCalling || mark?.line != nil || mark?.question != nil ? 1 : 0)
             Spacer(minLength: 0)
             if isPlayingAudio { SoundBars(color: isFocused ? .white : .labelColor).frame(width: 15, height: 13) }
             if let badge { BadgeView(text: badge) }
@@ -283,7 +327,8 @@ struct WindowTile: View {
         } else {
             ZStack {
                 Color.primary.opacity(0.08)
-                if let appIcon {
+                // A question would cover half of it.
+                if let appIcon, mark?.question == nil {
                     Image(nsImage: appIcon)
                         .resizable()
                         .aspectRatio(contentMode: .fit)
@@ -295,6 +340,11 @@ struct WindowTile: View {
 
     private func activate() {
         PeekController.shared.hide()
+        if window.isAppWithoutWindows {
+            WindowActions.reopen(pid: window.pid)
+            GnomonLink.shared.openedApp(mark)
+            return
+        }
         let minimizes = settings.minimizeOnFrontClick && isFocused && !window.isMinimized
         if !minimizes { WindowFocuser.focus(window) }
         Task {
@@ -305,6 +355,15 @@ struct WindowTile: View {
 
     @ViewBuilder
     private var menu: some View {
+        if window.isAppWithoutWindows {
+            Button("Quit") { WindowActions.quitApp(pid: window.pid) }
+        } else {
+            fullMenu
+        }
+    }
+
+    @ViewBuilder
+    private var fullMenu: some View {
         Button("New Window") { WindowActions.newWindow(pid: window.pid) }
         if !window.bundleID.isEmpty {
             Button(settings.isPinned(window.bundleID) ? "Unpin from Panel" : "Pin to Panel") {

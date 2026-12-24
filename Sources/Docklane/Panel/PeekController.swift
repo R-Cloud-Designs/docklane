@@ -7,21 +7,21 @@ import SwiftUI
 @Observable
 final class PeekModel {
     var window: DockWindow?
-    var image: NSImage?
+    var picture: LivePicture?
+    /// Size of the window; its picture has the same shape.
+    var size = CGSize.zero
 }
 
 /// What hovering a tile opens after a moment: the window itself (see `WindowLoan`), or a large
-/// live preview next to the panel for windows that can't come there. The preview refreshes every
-/// second while open (redrawn only when the window changed); click-through.
+/// live preview next to the panel for windows that can't come there; click-through.
 @MainActor
 final class PeekController {
     static let shared = PeekController()
 
     private let model = PeekModel()
-    private let capturer = WindowCapturer()
     private var panel: NSPanel?
     private var pending: Task<Void, Never>?
-    private var refresher: Task<Void, Never>?
+    private var isOpen = false
     private(set) var hovered: WindowNumber?
 
     /// True while a tile's context menu is open: the preview would cover it.
@@ -61,6 +61,8 @@ final class PeekController {
     func hoverBegan(_ window: DockWindow) {
         guard AppSettings.shared.peekEnabled else { return }
         watchContextMenus()
+        // The end of a menu is not always reported; no preview would ever open again.
+        if menuIsOpen, RunLoop.main.currentMode != .eventTracking { menuIsOpen = false }
         guard !menuIsOpen else { return }
         hovered = window.id
         pending?.cancel()
@@ -75,7 +77,7 @@ final class PeekController {
                 WindowLoan.shared.begin(window)
             } else {
                 Task { await WindowLoan.shared.end() }
-                await self?.show(window)
+                self?.show(window)
             }
         }
     }
@@ -105,15 +107,15 @@ final class PeekController {
     }
 
     private func hidePreview() {
-        guard let panel, let refresher else { return }
-        refresher.cancel()
-        self.refresher = nil
+        guard let panel, isOpen else { return }
+        isOpen = false
+        model.picture?.stop()
         fade(panel, to: 0) { [weak self] in
             // Open again by now: it stays.
-            guard let self, self.refresher == nil else { return }
+            guard let self, !self.isOpen else { return }
             panel.orderOut(nil)
             model.window = nil
-            model.image = nil
+            model.picture = nil
         }
     }
 
@@ -127,54 +129,37 @@ final class PeekController {
         }
     }
 
-    private func show(_ window: DockWindow) async {
-        model.window = window
-        model.image = WindowEngine.shared.thumbnails[window.id]
+    private func show(_ window: DockWindow) {
         let panel = self.panel ?? makePanel()
         self.panel = panel
+        isOpen = true
+        model.picture?.stop()
+        let picture = LivePicture(of: window, pixels: previewPixelSize(for: window.bounds.size), framesPerSecond: 60,
+                                  cornerRadius: 10, blurRadius: 24) { [weak self] size in
+            guard let self, self.model.window?.id == window.id else { return }
+            self.model.size = size
+            self.model.picture?.resize(to: self.previewPixelSize(for: size))
+            self.position(panel, imageSize: size)
+        }
+        model.window = window
+        model.size = window.bounds.size
+        model.picture = picture
+        picture.start()
         // Sized from the window (points), so a small window isn't blown up to its pixel size.
         position(panel, imageSize: window.bounds.size)
         if !panel.isVisible { panel.alphaValue = 0 }
         panel.orderFrontRegardless()
         fade(panel, to: 1)
-
-        // Captured only as large as the preview shows it, and redrawn only when the window's
-        // content changed: a still window costs one small capture a second, nothing else.
-        let (pixels, scale) = previewPixelSize(for: window.bounds.size)
-        refresher?.cancel()
-        refresher = Task { [weak self, capturer] in
-            var lastFingerprint: UInt64?
-            while !Task.isCancelled {
-                if let image = await capturer.capture(window, within: pixels) {
-                    guard !Task.isCancelled, let self, self.model.window?.id == window.id else { return }
-                    if image.fingerprint != lastFingerprint || self.model.image?.size != image.size {
-                        lastFingerprint = image.fingerprint
-                        let resized = self.model.image.map { !Self.sameAspect($0.size, image.size) } ?? true
-                        self.model.image = NSImage(cgImage: image.cgImage, size: image.size)
-                        if resized {
-                            self.position(panel, imageSize: CGSize(width: image.size.width / scale,
-                                                                   height: image.size.height / scale))
-                        }
-                    }
-                }
-                try? await Task.sleep(for: .seconds(1))
-            }
-        }
     }
 
-    private static func sameAspect(_ a: CGSize, _ b: CGSize) -> Bool {
-        guard a.height > 0, b.height > 0 else { return false }
-        return abs(a.width / a.height - b.width / b.height) < 0.01
-    }
-
-    /// Pixel size of the preview image on the pointer's display, and that display's scale.
-    private func previewPixelSize(for windowSize: CGSize) -> (CGSize, CGFloat) {
+    /// Pixel size of the preview image on the pointer's display.
+    private func previewPixelSize(for windowSize: CGSize) -> CGSize {
         let mouse = NSEvent.mouseLocation
         let screen = NSScreen.screens.first { $0.frame.contains(mouse) } ?? NSScreen.main
         let area = screen?.visibleFrame ?? CGRect(x: 0, y: 0, width: 1440, height: 900)
         let scale = screen?.backingScaleFactor ?? 2
         let fitted = WindowCapturer.fittedSize(for: windowSize, within: Self.maxImageSize(in: area))
-        return (CGSize(width: fitted.width * scale, height: fitted.height * scale), scale)
+        return CGSize(width: fitted.width * scale, height: fitted.height * scale)
     }
 
     private static func maxImageSize(in area: CGRect) -> CGSize {
@@ -243,11 +228,10 @@ private struct PeekView: View {
                 .frame(height: 20)
 
                 ZStack {
-                    if let image = model.image {
-                        Image(nsImage: image)
-                            .resizable()
-                            .aspectRatio(contentMode: .fit)
-                            .blurred(24, if: isPrivate)
+                    if let picture = model.picture {
+                        LivePictureView(picture: picture)
+                            .id(ObjectIdentifier(picture))
+                            .aspectRatio(model.size, contentMode: .fit)
                             .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                     }
                     if isPrivate {

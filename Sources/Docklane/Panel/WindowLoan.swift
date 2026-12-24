@@ -48,7 +48,13 @@ final class WindowLoan {
     /// Only a window on this desktop can come beside the panel; the others keep the picture.
     static func canLend(_ window: DockWindow) -> Bool {
         AppSettings.shared.hoverOpensWindow && window.isOnScreen && !window.isMinimized && window.space == .current
-            && !window.isAppWithoutWindows && !AppSettings.shared.isPrivate(window.bundleID)
+            && !window.isAppWithoutWindows && !AppSettings.shared.isPrivate(window.bundleID) && !isGnomonAtWork(in: window)
+    }
+
+    /// Work the user can stop from the tile: Gnomon clicks in this window, so it must not move.
+    private static func isGnomonAtWork(in window: DockWindow) -> Bool {
+        let mark = GnomonLink.shared.mark(for: [window], badgeCarriers: [])
+        return mark?.state == .working && mark?.question != nil
     }
 
     /// Where a borrowed window belongs, for everything that remembers or arranges windows.
