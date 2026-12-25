@@ -13,8 +13,8 @@ import Foundation
 public enum LinkRequest: Equatable, Sendable {
     case windows
     case focus(WindowNumber)
-    /// Replaces all marks of the connection. One that cannot be read is left out, the others count.
-    case marks([LinkMark])
+    /// Replaces all marks of the connection. Those that cannot be read are left out (`skipped`), the others count.
+    case marks([LinkMark], skipped: Int = 0)
     /// The windows the user follows, and from then on every change (`LinkReply.follow`).
     case follows
 
@@ -36,7 +36,9 @@ public enum LinkRequest: Equatable, Sendable {
         case ("windows", _, _): self = .windows
         case ("follows", _, _): self = .follows
         case ("focus", let id?, _): self = .focus(id)
-        case ("marks", _, let marks?): self = .marks(marks.compactMap(\.value))
+        case ("marks", _, let marks?): 
+            let readable = marks.compactMap(\.value)
+            self = .marks(readable, skipped: marks.count - readable.count)
         default: return nil
         }
     }
@@ -62,6 +64,7 @@ public struct LinkMark: Decodable, Equatable, Sendable {
         }
     }
 
+    /// The window it is about. When there is none with this number (any more), it is about `bundle`.
     public let id: WindowNumber?
     public let bundle: String?
     public let state: State
@@ -72,8 +75,13 @@ public struct LinkMark: Decodable, Equatable, Sendable {
     /// A guess of when it is done, in Unix milliseconds.
     public let endsMs: Int64?
     public let question: Question?
+    /// The other app shows this question on the screen itself now: the user is asked once. Only for `needs`.
+    public let isQuiet: Bool
 
-    private enum CodingKeys: CodingKey { case id, bundle, state, line, progress, endsMs, key, choices }
+    /// Whether its tile calls the user.
+    public var calls: Bool { state != .working && !isQuiet }
+
+    private enum CodingKeys: CodingKey { case id, bundle, state, line, progress, endsMs, key, choices, quiet }
 
     public init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
@@ -88,6 +96,7 @@ public struct LinkMark: Decodable, Equatable, Sendable {
         endsMs = (try? values.decode(Int64.self, forKey: .endsMs)).flatMap { $0 > 0 ? $0 : nil }
         question = Question(key: try? values.decode(String.self, forKey: .key),
                             choices: try? values.decode([String].self, forKey: .choices))
+        isQuiet = state == .needs && (try? values.decode(Bool.self, forKey: .quiet)) == true
         if id == nil && bundle == nil {
             throw DecodingError.valueNotFound(WindowNumber.self, .init(codingPath: values.codingPath, debugDescription: "no id or bundle"))
         }
@@ -104,9 +113,16 @@ public struct LinkMarks: Equatable, Sendable {
 
     public func contains(_ mark: LinkMark) -> Bool { byClient.values.contains { $0.contains(mark) } }
 
-    /// Bundle ids of the apps that ask or finished something, whatever window it is about.
-    public var callingApps: Set<String> {
-        Set(byClient.values.joined().filter { $0.id == nil && $0.state != .working }.compactMap(\.bundle))
+    /// Bundle ids of the apps, not windows, with something the user must see: it calls, or can be
+    /// stopped. `open`: the windows there are; nil when all are.
+    public func callingApps(open: Set<WindowNumber>? = nil) -> Set<String> {
+        Set(byClient.values.joined().filter { mark in
+            !Self.isAboutWindow(mark, open) && (mark.calls || mark.state == .working && mark.question != nil)
+        }.compactMap(\.bundle))
+    }
+
+    private static func isAboutWindow(_ mark: LinkMark, _ open: Set<WindowNumber>?) -> Bool {
+        mark.id.map { open?.contains($0) ?? true } ?? false
     }
 
     /// The connection that set `mark`.
@@ -116,11 +132,11 @@ public struct LinkMarks: Equatable, Sendable {
     public func asks(_ key: String, client: Int) -> Bool { byClient[client]?.contains { $0.question?.key == key } == true }
 
     /// The mark of a tile that stands for `windows`; the loudest when there are several. A mark for
-    /// an app shows where its badge does (`badgeCarriers`).
-    public func mark(for windows: [DockWindow], badgeCarriers: Set<WindowNumber>) -> LinkMark? {
+    /// an app shows where its badge does (`badgeCarriers`). `open` as for `callingApps`.
+    public func mark(for windows: [DockWindow], badgeCarriers: Set<WindowNumber>, open: Set<WindowNumber>? = nil) -> LinkMark? {
         let marks = byClient.sorted { $0.key < $1.key }.flatMap(\.value).filter { mark in
             windows.contains { window in
-                if let id = mark.id { return id == window.id }
+                if Self.isAboutWindow(mark, open) { return mark.id == window.id }
                 return mark.bundle == window.bundleID && badgeCarriers.contains(window.id)
             }
         }
@@ -164,6 +180,8 @@ public enum LinkReply: Sendable {
     /// The first line of a connection. What is sent before it is not read, and ends the connection.
     case ready
     case ok
+    /// Done, but this many marks could not be read.
+    case skipped(Int)
     /// `windows` in the order they are listed.
     case windows([DockWindow], spaces: [SpaceInfo], focused: WindowNumber?)
     case follows([DockWindow], spaces: [SpaceInfo], focused: WindowNumber?)
@@ -179,6 +197,7 @@ public enum LinkReply: Sendable {
         switch self {
         case .ready: body = ["event": "ready", "v": 1]
         case .ok: break
+        case .skipped(let count): body["skipped"] = count
         case .error(let reason): body = ["ok": false, "error": reason]
         case .windows(let windows, let spaces, let focused):
             body["windows"] = windows.map { Self.describe($0, spaces: spaces, isFocused: $0.id == focused) }

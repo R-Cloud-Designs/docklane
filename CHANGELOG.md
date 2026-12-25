@@ -31,10 +31,15 @@ All notable changes to Docklane are listed here. The format follows
   the hardened runtime, can use the link; a build without a certificate lets nobody in
 - Answer on the tile: a question of the linked app shows on the tile of its window with up to four
   buttons, and the click goes back to that app only. Clicks made by a program never answer. An app
-  without windows gets a small tile at the start of the panel while it asks or has news
+  without windows gets a small tile at the start of the panel while it asks, has news or can be stopped.
+  A mark of a window that is gone goes to its app. A question that the other app shows on the screen
+  itself does not call a second time
 - Groups: windows of one app share a tile with their number. It opens when you hover over it and
   closes when the pointer leaves the panel; a click goes to the window of the app you used last.
   Can be turned off in Settings → Appearance
+- Scroll in pinned live previews: the window scrolls behind the other windows, without the pointer or
+  the keyboard going there. Only up and down, and only in apps that let Accessibility move their scroll
+  bar; elsewhere the preview says that it can't. Settings → Behavior, off by default
 
 ### Changed
 

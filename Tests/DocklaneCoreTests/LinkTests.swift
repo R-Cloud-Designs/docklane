@@ -12,7 +12,7 @@ private func window(_ id: WindowNumber, _ bundleID: String = "app", app: String 
 private func request(_ text: String) -> LinkRequest? { LinkRequest(line: Data(text.utf8)) }
 
 private func marks(_ text: String) -> [LinkMark] {
-    guard case .marks(let marks) = request(#"{"op":"marks","marks":\#(text)}"#) else { return [] }
+    guard case .marks(let marks, _) = request(#"{"op":"marks","marks":\#(text)}"#) else { return [] }
     return marks
 }
 
@@ -42,7 +42,7 @@ final class LinkTests: XCTestCase {
         for bad in [#"{"id":1,"state":"asleep"}"#, #"{"id":1}"#, #"{"state":"done"}"#, #"{"id":"1","state":"done"}"#, "7", "null", "[]"] {
             XCTAssertEqual(marks(#"[{"id":7,"state":"needs"},\#(bad),{"id":8,"state":"done"}]"#).map(\.id), [7, 8], bad)
             // Nothing old stays on the tiles.
-            XCTAssertEqual(request(#"{"op":"marks","marks":[\#(bad)]}"#), .marks([]), bad)
+            XCTAssertEqual(request(#"{"op":"marks","marks":[\#(bad)]}"#), .marks([], skipped: 1), bad)
         }
     }
 
@@ -115,9 +115,35 @@ final class LinkTests: XCTestCase {
         var all = LinkMarks()
         all.set(marks(#"[{"bundle":"asks","state":"needs"},{"bundle":"works","state":"working"},{"id":1,"bundle":"window","state":"needs"}]"#), client: 1)
         all.set(marks(#"[{"bundle":"ready","state":"done"}]"#), client: 2)
-        XCTAssertEqual(all.callingApps, ["asks", "ready"], "work, and what a window asks, need no tile of their own")
+        XCTAssertEqual(all.callingApps(), ["asks", "ready"], "work, and what a window asks, need no tile of their own")
+        all.set(marks(#"[{"bundle":"works","state":"working","key":"q","choices":["Stop"]}]"#), client: 3)
+        XCTAssertEqual(all.callingApps(), ["asks", "ready", "works"], "work that can be stopped always has a tile")
         let app = DockWindow.appWithoutWindows(pid: 9, bundleID: "asks", appName: "Asks")
         XCTAssertEqual(all.mark(for: [app], badgeCarriers: [app.id])?.state, .needs)
+    }
+
+    func testAQuestionThatIsAskedElsewhereDoesNotCall() {
+        let all = marks(#"[{"bundle":"a","state":"needs","quiet":true,"key":"q","choices":["Yes"]},{"bundle":"b","state":"needs"},{"bundle":"c","state":"needs","quiet":false},{"bundle":"d","state":"needs","quiet":"yes"},{"bundle":"e","state":"done","quiet":true},{"bundle":"f","state":"working","quiet":true,"key":"s","choices":["Stop"]},{"bundle":"g","state":"working"}]"#)
+        XCTAssertEqual(all.map(\.calls), [false, true, true, true, true, false, false], "only a question can be quiet")
+        XCTAssertEqual(all[0].question?.choices, ["Yes"], "it can still be answered here")
+        var kept = LinkMarks()
+        kept.set(all, client: 1)
+        XCTAssertEqual(kept.callingApps(), ["b", "c", "d", "e", "f"], "no tile of its own, but a Stop keeps one")
+        XCTAssertEqual(kept.mark(for: [window(1, "a")], badgeCarriers: [1])?.state, .needs, "the app's own tile shows it")
+    }
+
+    func testAMarkOfAWindowThatIsGoneIsAboutItsApp() {
+        var all = LinkMarks()
+        all.set(marks(#"[{"id":1,"bundle":"notes","state":"working","key":"q","choices":["Stop"]},{"id":9,"state":"needs"}]"#), client: 1)
+        let one = window(1, "notes"), two = window(2, "notes")
+        func state(_ window: DockWindow, open: Set<WindowNumber>) -> LinkMark.State? {
+            all.mark(for: [window], badgeCarriers: [2], open: open)?.state
+        }
+        XCTAssertEqual(state(one, open: [1, 2]), .working)
+        XCTAssertNil(state(two, open: [1, 2]), "it is about the other window")
+        XCTAssertEqual(state(two, open: [2]), .working)
+        XCTAssertEqual(all.callingApps(open: [1, 2]), [])
+        XCTAssertEqual(all.callingApps(open: []), ["notes"], "the Stop stays; a mark without an app has nowhere to go")
     }
 
     func testLines() {
@@ -187,8 +213,9 @@ final class LinkLinesTests: XCTestCase {
             }
             XCTAssertTrue(Self.sent.contains(try XCTUnwrap(row["answer"] as? NSDictionary)), when)
             let request = try XCTUnwrap(LinkRequest(line: JSONSerialization.data(withJSONObject: line)), when)
-            guard case .marks(let marks) = request else { continue }
+            guard case .marks(let marks, _) = request else { continue }
             let raw = try XCTUnwrap(line["marks"] as? [NSDictionary])
+            guard row["answer"] as? NSDictionary == ["ok": true] else { continue }
             XCTAssertEqual(marks.map(\.line), raw.map { $0["line"] as? String }, when)
             XCTAssertEqual(marks.map(\.question?.choices), raw.map { $0["choices"] as? [String] }, when)
         }
@@ -199,7 +226,7 @@ final class LinkLinesTests: XCTestCase {
         let space = SpaceInfo(id: 11, isFullScreen: false, desktopNumber: 2, display: "a", isShown: true)
         let notes = window(12, "com.example.notes", app: "Notes", title: "Puzzle ideas", spaces: [11])
         let errors = ["not focused", "gone", "bad request", "not allowed", "wait for ready", "no request", "one at a time"].map(LinkReply.error)
-        let replies: [LinkReply] = [.ready, .ok, .follows([], spaces: [], focused: nil), .windows([], spaces: [], focused: nil),
+        let replies: [LinkReply] = [.ready, .ok, .skipped(1), .follows([], spaces: [], focused: nil), .windows([], spaces: [], focused: nil),
                                     .windows([notes], spaces: [space], focused: 12), .answer(key: "q-1", choice: 1, text: "No"),
                                     .follow(isOn: true, notes, spaces: [space], focused: 12)] + errors
         return replies.compactMap { try? JSONSerialization.jsonObject(with: $0.line) as? NSDictionary }
@@ -226,9 +253,9 @@ final class LinkServerTests: XCTestCase {
             case .focus(1): return .ok
             case .focus(2): return .error("not focused")
             case .focus: return .error("gone")
-            case .marks(let new):
+            case .marks(let new, let skipped):
                 marks.set(new, client: client)
-                return .ok
+                return skipped == 0 ? .ok : .skipped(skipped)
             case .follows: return .follows([], spaces: [], focused: nil)
             }
         } closed: { [unowned self] in marks.set([], client: $0) }

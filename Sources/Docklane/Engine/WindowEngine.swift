@@ -255,13 +255,13 @@ final class WindowEngine {
     func isCalling(_ window: DockWindow, carriesBadge: Bool) -> Bool {
         guard !isInCall else { return false }
         let mark = GnomonLink.shared.mark(for: [window], badgeCarriers: carriesBadge ? [window.id] : [])
-        // Still, but known to be at work: a silent step.
-        let isAtWork = mark?.state == .working && mark?.id == window.id
-        let hasNews = mark.map { $0.state != .working && GnomonLink.shared.answered($0) == nil } ?? false
+        // Still, but it is known why: a silent step, or a question that is asked elsewhere.
+        let isKnown = mark.map { !$0.calls && $0.id == window.id } ?? false
+        let hasNews = mark.map { $0.calls && GnomonLink.shared.answered($0) == nil } ?? false
         // The user asked for this one, whatever the setting says about the others.
-        if let follow = follows[window.id], hasNews || (follow.quietSince != nil && !isAtWork) { return true }
+        if let follow = follows[window.id], hasNews || (follow.quietSince != nil && !isKnown) { return true }
         guard AppSettings.shared.callForAttention else { return false }
-        return hasNews || (calls.windows.contains(window.id) && !isAtWork) || (carriesBadge && calls.apps.contains(window.bundleID))
+        return hasNews || (calls.windows.contains(window.id) && !isKnown) || (carriesBadge && calls.apps.contains(window.bundleID))
     }
 
     /// Windows a panel on `screenFrame` shows. With several displays each panel shows the

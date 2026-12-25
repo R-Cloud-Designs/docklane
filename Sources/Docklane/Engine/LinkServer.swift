@@ -45,14 +45,16 @@ final class GnomonLink {
 
     /// What a linked app says about the tile of `windows`, see `LinkMarks`.
     func mark(for windows: [DockWindow], badgeCarriers: Set<WindowNumber>) -> LinkMark? {
-        let mark = marks.mark(for: windows, badgeCarriers: badgeCarriers)
+        let mark = marks.mark(for: windows, badgeCarriers: badgeCarriers, open: openWindows)
         return mark.flatMap { read.contains($0) ? nil : $0 }
     }
+
+    private var openWindows: Set<WindowNumber> { Set(WindowEngine.shared.windows.map(\.id)) }
 
     /// Stand-ins for apps that call but own none of `windows` (Gnomon lives in the menu bar), so what
     /// they ask has a tile too.
     func callers(without windows: [DockWindow]) -> [DockWindow] {
-        let apps = marks.callingApps.sorted().compactMap { bundleID in
+        let apps = marks.callingApps(open: openWindows).sorted().compactMap { bundleID in
             NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first.map {
                 WindowlessApps.App(pid: $0.processIdentifier, bundleID: bundleID, name: $0.localizedName ?? bundleID)
             }
@@ -103,9 +105,9 @@ final class GnomonLink {
             return .windows(engine.windowsByRecency(), spaces: engine.spaces, focused: engine.focusedWindow)
         case .focus(let id):
             return await focus(id)
-        case .marks(let new):
+        case .marks(let new, let skipped):
             marks.set(new, client: client)
-            return .ok
+            return skipped == 0 ? .ok : .skipped(skipped)
         case .follows:
             engine.refresh()
             return .follows(engine.windows.filter { engine.follows[$0.id] != nil }, spaces: engine.spaces, focused: engine.focusedWindow)

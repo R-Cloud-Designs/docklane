@@ -12,7 +12,7 @@ final class AnswerCardTests: XCTestCase {
 
     private func makeWindow(answered: Int? = nil, isByHand: Bool = true) throws -> NSWindow {
         let line = #"{"op":"marks","marks":[{"id":1,"state":"needs","key":"q","choices":["Yes","No"]}]}"#
-        guard case .marks(let marks) = LinkRequest(line: Data(line.utf8)) else { throw XCTSkip("no mark") }
+        guard case .marks(let marks, _) = LinkRequest(line: Data(line.utf8)) else { throw XCTSkip("no mark") }
         _ = NSApplication.shared
         let card = AnswerCard(question: try XCTUnwrap(marks[0].question), line: nil, answered: answered, fontSize: 12, isWide: false,
                               isByHand: { _ in isByHand }, choose: { self.chosen.append($0) }, open: { self.opened += 1 })

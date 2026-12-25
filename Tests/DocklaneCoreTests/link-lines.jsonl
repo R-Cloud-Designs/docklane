@@ -8,6 +8,7 @@
 {"from":"sundial","when":"a task works, its window is known","line":{"op":"marks","marks":[{"id":12,"bundle":"com.example.notes","state":"working","line":"Types the title","key":"t-1","choices":["Stop"]}]},"answer":{"ok":true}}
 {"from":"sundial","when":"a task works, its window is not known","line":{"op":"marks","marks":[{"bundle":"dev.openskydive.app","state":"working","line":"Opens Notes","key":"t-1","choices":["Stop"]}]},"answer":{"ok":true}}
 {"from":"sundial","when":"a question","line":{"op":"marks","marks":[{"bundle":"dev.sundial-rust.gnomon","state":"needs","line":"Keep the draft?","key":"q-1","choices":["Yes","No"]}]},"answer":{"ok":true}}
+{"from":"sundial","when":"a question that Gnomon shows on the screen now: the tile shows it and does not call","line":{"op":"marks","marks":[{"bundle":"dev.sundial-rust.gnomon","state":"needs","line":"Keep the draft?","key":"q-1","choices":["Yes","No"],"quiet":true}]},"answer":{"ok":true}}
 {"from":"sundial","when":"a risky step: the yes is given in Gnomon","line":{"op":"marks","marks":[{"bundle":"dev.sundial-rust.gnomon","state":"needs","line":"Send the message?","key":"r-1","choices":["Open"]}]},"answer":{"ok":true}}
 {"from":"sundial","when":"after a click on Open: still a question, so a new key","line":{"op":"marks","marks":[{"bundle":"dev.sundial-rust.gnomon","state":"needs","line":"Send the message?","key":"r-2","choices":["Open"]}]},"answer":{"ok":true}}
 {"from":"sundial","when":"a task ended","line":{"op":"marks","marks":[{"bundle":"dev.openskydive.app","state":"done","line":"Task ended"}]},"answer":{"ok":true}}
@@ -19,4 +20,4 @@
 {"from":"docklane","when":"a line came before ready; the connection ends","line":{"ok":false,"error":"wait for ready"}}
 {"from":"docklane","when":"something waits behind a request, sent before its answer; the connection ends","line":{"ok":false,"error":"one at a time"}}
 {"from":"docklane","when":"a line that is not JSON with an op, or is too long; the connection ends","line":{"ok":false,"error":"no request"}}
-{"from":"sundial","when":"one mark cannot be read","next":true,"line":{"op":"marks","marks":[{"id":12,"state":"asleep"},{"id":13,"state":"done"}]},"answer":{"ok":true,"skipped":1}}
+{"from":"sundial","when":"one mark cannot be read","line":{"op":"marks","marks":[{"id":12,"state":"asleep"},{"id":13,"state":"done"}]},"answer":{"ok":true,"skipped":1}}
