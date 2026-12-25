@@ -7,9 +7,10 @@ import SwiftUI
 
 private let pictureLog = Logger(subsystem: "io.github.mertdurukan.docklane", category: "livepicture")
 
-/// A whole window, only smaller, in real time: ScreenCaptureKit streams it, on any desktop, and
-/// sends a frame only when the window changed. Until the first frame, and for windows it does not
-/// stream (minimized), a still image is taken every second. Meanwhile the window's tile stands still.
+/// A whole window, only smaller, in real time: ScreenCaptureKit streams it, on any desktop. It also
+/// sends frames of a window that stands still; those are left out (see `FrameNews`). Until the first
+/// frame, and for windows it does not stream (minimized), a still image is taken every second.
+/// Meanwhile the window's tile stands still.
 @MainActor
 final class LivePicture: NSView {
     private let subject: DockWindow
@@ -24,6 +25,7 @@ final class LivePicture: NSView {
     private var work: Task<Void, Never>?
     private var stream: SCStream?
     private var receiver: FrameReceiver?
+    private let queue = DispatchQueue(label: "io.github.mertdurukan.docklane.livepicture", qos: .userInteractive)
     private var hasFrames = false
 
     init(of window: DockWindow, pixels: CGSize, framesPerSecond: Int32, cornerRadius: CGFloat, blurRadius: Double,
@@ -126,7 +128,7 @@ final class LivePicture: NSView {
         self.stream = stream
         self.receiver = receiver
         do {
-            try stream.addStreamOutput(receiver, type: .screen, sampleHandlerQueue: .global(qos: .userInteractive))
+            try stream.addStreamOutput(receiver, type: .screen, sampleHandlerQueue: queue)
             try await stream.startCapture()
         } catch {
             streamEnded(stream)
@@ -184,8 +186,35 @@ struct LivePictureView: NSViewRepresentable {
     func updateNSView(_ view: LivePicture, context: Context) {}
 }
 
+/// Tells which frames look different. Drawing the others costs as much as a moving window does, and the
+/// stream's own `dirtyRects` name changes in them too.
+struct FrameNews {
+    /// Kept whole, so the stream does not write a next frame into it.
+    private var last: CVPixelBuffer?
+
+    mutating func isNew(_ frame: CVPixelBuffer) -> Bool {
+        if let last, Self.isSame(last, frame) { return false }
+        last = frame
+        return true
+    }
+
+    /// Row by row; ends at the first difference, so a moving window costs little.
+    private static func isSame(_ one: CVPixelBuffer, _ other: CVPixelBuffer) -> Bool {
+        let height = CVPixelBufferGetHeight(one), length = CVPixelBufferGetWidth(one) * 4
+        guard one !== other, height == CVPixelBufferGetHeight(other), length == CVPixelBufferGetWidth(other) * 4,
+              CVPixelBufferLockBaseAddress(one, .readOnly) == kCVReturnSuccess else { return false }
+        defer { CVPixelBufferUnlockBaseAddress(one, .readOnly) }
+        guard CVPixelBufferLockBaseAddress(other, .readOnly) == kCVReturnSuccess else { return false }
+        defer { CVPixelBufferUnlockBaseAddress(other, .readOnly) }
+        guard let a = CVPixelBufferGetBaseAddress(one), let b = CVPixelBufferGetBaseAddress(other) else { return false }
+        let stepA = CVPixelBufferGetBytesPerRow(one), stepB = CVPixelBufferGetBytesPerRow(other)
+        return (0..<height).allSatisfy { memcmp(a + $0 * stepA, b + $0 * stepB, length) == 0 }
+    }
+}
+
 /// A frame handed from the capture queue to the main thread (read-only there).
 private struct Frame: @unchecked Sendable {
+    let pixels: CVPixelBuffer
     let surface: IOSurface
     let part: CGRect
     /// In points.
@@ -197,6 +226,7 @@ private struct Frame: @unchecked Sendable {
               let info = (CMSampleBufferGetSampleAttachmentsArray(buffer, createIfNecessary: false) as? [[SCStreamFrameInfo: Any]])?.first,
               let dictionary = info[.contentRect] as? NSDictionary, let content = CGRect(dictionaryRepresentation: dictionary),
               let scale = info[.scaleFactor] as? CGFloat, let shrink = info[.contentScale] as? CGFloat, shrink > 0 else { return nil }
+        self.pixels = pixels
         self.surface = surface
         let width = CGFloat(CVPixelBufferGetWidth(pixels)), height = CGFloat(CVPixelBufferGetHeight(pixels))
         // Layers count from the bottom, frames from the top.
@@ -209,6 +239,9 @@ private struct Frame: @unchecked Sendable {
 private final class FrameReceiver: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Sendable {
     private let onFrame: @Sendable (Frame) -> Void
     private let onStop: @Sendable (SCStream) -> Void
+    /// Only used on the queue of the frames.
+    private var news = FrameNews()
+    private var part = CGRect.null
 
     init(onFrame: @escaping @Sendable (Frame) -> Void, onStop: @escaping @Sendable (SCStream) -> Void) {
         self.onFrame = onFrame
@@ -216,7 +249,9 @@ private final class FrameReceiver: NSObject, SCStreamOutput, SCStreamDelegate, @
     }
 
     func stream(_ stream: SCStream, didOutputSampleBuffer sampleBuffer: CMSampleBuffer, of type: SCStreamOutputType) {
-        if type == .screen, let frame = Frame(sampleBuffer) { onFrame(frame) }
+        guard type == .screen, let frame = Frame(sampleBuffer), news.isNew(frame.pixels) || frame.part != part else { return }
+        part = frame.part
+        onFrame(frame)
     }
 
     func stream(_ stream: SCStream, didStopWithError error: any Error) { onStop(stream) }
