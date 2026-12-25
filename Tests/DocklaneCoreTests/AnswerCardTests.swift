@@ -44,6 +44,40 @@ final class AnswerCardTests: XCTestCase {
         XCTAssertEqual(opened, 0)
     }
 
+    @MainActor
+    private final class Step: ObservableObject { @Published var line = "Next page" }
+
+    /// The step of a task that runs is another one every second, on one row or on more.
+    private struct Running: View {
+        @ObservedObject var step: Step
+        let question: LinkMark.Question
+        let choose: (Int) -> Void
+
+        var body: some View {
+            AnswerCard(question: question, line: step.line, isStep: true, answered: nil, fontSize: 12, isWide: false,
+                       isByHand: { _ in true }, choose: choose, open: {})
+                .frame(width: 160, height: 120, alignment: .bottom)
+        }
+    }
+
+    func testAStopTakesAClickWhileTheStepsChange() async throws {
+        let step = Step(), marks = #"{"op":"marks","marks":[{"id":1,"state":"working","key":"s","choices":["Stop"]}]}"#
+        guard case .marks(let marks, _) = LinkRequest(line: Data(marks.utf8)) else { return XCTFail("no mark") }
+        _ = NSApplication.shared
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 160, height: 120), styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: Running(step: step, question: try XCTUnwrap(marks[0].question)) { self.chosen.append($0) })
+        window.orderBack(nil)
+        defer { window.close() }
+        try await Task.sleep(for: .milliseconds(900))
+        for turn in 0..<5 {
+            step.line = turn.isMultiple(of: 2) ? "Looks for the button that goes to the next page of the book" : "Next page"
+            try await Task.sleep(for: .milliseconds(350))
+        }
+        try click(window, x: 80)
+        XCTAssertEqual(chosen, [0])
+    }
+
     func testAClickOfAProgramOnlyOpensTheWindow() async throws {
         let window = try makeWindow(isByHand: false)
         defer { window.close() }

@@ -169,7 +169,7 @@ struct WindowTile: View {
     @ViewBuilder
     private var answerCard: some View {
         if let mark, let question = mark.question {
-            AnswerCard(question: question, line: mark.line, answered: GnomonLink.shared.answered(mark), fontSize: metrics.fontSize,
+            AnswerCard(question: question, line: mark.line, isStep: mark.state == .working, answered: GnomonLink.shared.answered(mark), fontSize: metrics.fontSize,
                        isWide: !edge.isVertical, isOneRow: metrics.isSmall && !edge.isVertical,
                        choose: { GnomonLink.shared.choose($0, of: mark) }, open: activate)
         }

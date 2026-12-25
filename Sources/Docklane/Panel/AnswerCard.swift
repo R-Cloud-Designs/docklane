@@ -7,6 +7,9 @@ import SwiftUI
 struct AnswerCard: View {
     let question: LinkMark.Question
     let line: String?
+    /// `line` is the step of a task that runs, not a question: it changes every second, so it stays on one
+    /// row, and only another task makes the choices wait. A stop must never miss.
+    var isStep = false
     /// The choice that was sent.
     let answered: Int?
     let fontSize: CGFloat
@@ -37,9 +40,9 @@ struct AnswerCard: View {
             if let line {
                 Text(verbatim: line)
                     .font(.system(size: fontSize, weight: .semibold))
-                    .lineLimit(isWide ? 2 : nil)
+                    .lineLimit(isStep ? 1 : isWide ? 2 : nil)
                     // Two lines, with some room for wide letters.
-                    .frame(idealWidth: isWide ? max(200, CGFloat(line.count) * fontSize * 0.34) : nil, maxWidth: .infinity, alignment: .leading)
+                    .frame(idealWidth: isStep ? 200 : isWide ? max(200, CGFloat(line.count) * fontSize * 0.34) : nil, maxWidth: .infinity, alignment: .leading)
                     .fixedSize(horizontal: false, vertical: !isWide)
             }
             if isWide {
@@ -58,7 +61,7 @@ struct AnswerCard: View {
             let origin = proxy.frame(in: .global).origin
             return CGPoint(x: origin.x.rounded(), y: origin.y.rounded())
         } action: { place = $0 }
-        .task(id: Appearance(key: question.key, place: place)) {
+        .task(id: Appearance(key: question.key, place: isStep ? .zero : place)) {
             isReady = false
             try? await Task.sleep(for: Self.rest)
             if !Task.isCancelled { isReady = true }

@@ -63,6 +63,7 @@ All notable changes to Docklane are listed here. The format follows
 
 - A live preview goes back to real time after macOS ended its stream
 - A live preview of a window that stands still is no longer drawn again and again
+- The Stop on a tile takes a click also while the step above it changes every second
 - One mark that Docklane cannot read no longer keeps the old marks of the linked app on the tiles
 - Hovering a tile sometimes opened nothing until Docklane was restarted, when the end of a menu was missed
 - A window put back under the panel within three seconds stayed there, and windows were moved
