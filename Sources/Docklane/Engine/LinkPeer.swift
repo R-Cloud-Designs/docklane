@@ -52,6 +52,15 @@ struct LinkPeer: Equatable, Sendable {
         return SecCodeCheckValidity(code, [], requirement) == errSecSuccess
     }
 
+    /// For the log: the process number, and what the program is signed as. An id without a team can be
+    /// anyone's word.
+    var name: String {
+        let process = token.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: 5 * MemoryLayout<UInt32>.size, as: UInt32.self) }
+        let signing = code.flatMap { Self.information(of: $0, SecCSFlags(rawValue: kSecCSSigningInformation)) }
+        let id = signing?[kSecCodeInfoIdentifier] as? String, team = signing?[kSecCodeInfoTeamIdentifier] as? String
+        return "\(process) \(id.map { String($0.prefix(100)) } ?? "not signed or gone"), \(team.map { "team \($0)" } ?? "no team")"
+    }
+
     /// The code signing flags macOS keeps of the running program.
     var status: UInt32? {
         code.flatMap { Self.information(of: $0, SecCSFlags(rawValue: kSecCSDynamicInformation))?[kSecCodeInfoStatus] as? UInt32 }

@@ -78,6 +78,7 @@ final class GnomonLink {
         guard let question = mark.question, question.choices.indices.contains(choice), answered(mark) == nil,
               let client = marks.client(of: mark) else { return }
         answers.append((client, question.key, choice))
+        linkLog.notice("the user clicked choice \(choice, privacy: .public) of a \(mark.state.rawValue, privacy: .public) mark")
         server.tell(client, .answer(key: question.key, choice: choice, text: question.choices[choice]))
     }
 
@@ -107,6 +108,10 @@ final class GnomonLink {
             return await focus(id)
         case .marks(let new, let skipped):
             marks.set(new, client: client)
+            // Never the words of a mark, nor the app it is about.
+            let open = openWindows
+            let places = new.map { "\($0.state.rawValue) on \($0.id.map { open.contains($0) ? "a window" : "a window that is gone" } ?? "an app")" }
+            linkLog.notice("marks: \(places.isEmpty ? "none" : places.joined(separator: ", "), privacy: .public)")
             return skipped == 0 ? .ok : .skipped(skipped)
         case .follows:
             engine.refresh()
@@ -237,9 +242,10 @@ final class LinkServer {
 
     /// Until the client is gone, or another program than the one let in uses its connection.
     private nonisolated func serve(_ fd: Int32, client: Int, outlet: LinkOutlet) {
-        guard let peer = LinkPeer(of: fd), admits(peer) else { return refuse(outlet) }
+        guard let peer = LinkPeer(of: fd), admits(peer) else { return refuse(fd, outlet) }
         // What is here already may come from another program that has since turned into this one.
-        guard !Self.isWaiting(fd) else { return refuse(outlet, "wait for ready") }
+        guard !Self.isWaiting(fd) else { return refuse(fd, outlet, "wait for ready") }
+        linkLog.info("a program was let in: \(peer.name, privacy: .public)")
         outlet.put(.ready)
         var lines = LinkLines()
         var buffer = [UInt8](repeating: 0, count: 4096)
@@ -247,13 +253,13 @@ final class LinkServer {
             let count = read(fd, &buffer, buffer.count)
             if count < 0 && errno == EINTR { continue }
             guard count > 0 else { return }
-            guard LinkPeer(of: fd) == peer else { return refuse(outlet) }
+            guard LinkPeer(of: fd) == peer else { return refuse(fd, outlet) }
             let new = lines.append(buffer[..<count])
             // Two programs can share a connection, and what a friend prints then vouches for the line of the
             // other. A friend that knows it is on the link sends one request and waits for the answer. Looked
             // at after the peer: what comes in later cannot have vouched.
-            guard new.allSatisfy({ $0.map(LinkRequest.isForm) ?? false }) else { return refuse(outlet, "no request") }
-            guard new.isEmpty || new.count == 1 && !lines.hasRest && !Self.isWaiting(fd) else { return refuse(outlet, "one at a time") }
+            guard new.allSatisfy({ $0.map(LinkRequest.isForm) ?? false }) else { return refuse(fd, outlet, "no request") }
+            guard new.isEmpty || new.count == 1 && !lines.hasRest && !Self.isWaiting(fd) else { return refuse(fd, outlet, "one at a time") }
             for line in new {
                 if let request = line.flatMap(LinkRequest.init(line:)) {
                     respond(to: request, client: client, outlet: outlet)
@@ -271,8 +277,9 @@ final class LinkServer {
         return recv(fd, &byte, 1, MSG_PEEK | MSG_DONTWAIT) > 0
     }
 
-    private nonisolated func refuse(_ outlet: LinkOutlet, _ reason: String = "not allowed") {
-        linkLog.notice("a program was refused: \(reason, privacy: .public)")
+    private nonisolated func refuse(_ fd: Int32, _ outlet: LinkOutlet, _ reason: String = "not allowed") {
+        let name = LinkPeer(of: fd)?.name ?? "gone"
+        linkLog.notice("a program was refused: \(reason, privacy: .public), \(name, privacy: .public)")
         outlet.put(.error(reason))
         _ = outlet.drain()
     }

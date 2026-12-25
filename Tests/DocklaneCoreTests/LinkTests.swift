@@ -559,6 +559,7 @@ final class LinkPeerTests: XCTestCase {
             XCTAssertFalse(peer.fits(rule), rule)
         }
         XCTAssertFalse(peer.isFriend)
+        XCTAssertEqual(peer.name, "\(nc.processIdentifier) com.apple.nc, no team")
         XCTAssertEqual(peer.status.map { $0 & 1 }, 1, "valid")
         XCTAssertEqual(LinkPeer(of: connection), peer)
         nc.terminate()
