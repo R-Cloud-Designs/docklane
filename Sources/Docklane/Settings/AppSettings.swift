@@ -47,6 +47,8 @@ final class AppSettings {
     var hoverOpensWindow: Bool { didSet { store(hoverOpensWindow, "hoverOpensWindow") } }
     /// Previews follow their windows closely instead of every 30 seconds.
     var livePreviews: Bool { didSet { store(livePreviews, "livePreviews") } }
+    /// Scrolling in a pinned live preview scrolls its window.
+    var scrollInPins: Bool { didSet { store(scrollInPins, "scrollInPins") } }
     /// Tiles with news stand out until the window is opened (see `Attention`).
     var callForAttention: Bool { didSet { store(callForAttention, "callForAttention") } }
     /// Windows of one app share a tile in the panel.
@@ -110,6 +112,7 @@ final class AppSettings {
             "peekEnabled": true,
             "peekDelay": 0.6,
             "livePreviews": true,
+            "scrollInPins": false,
             "callForAttention": true,
             "groupWindows": true,
             "showAudioIndicator": true,
@@ -143,6 +146,7 @@ final class AppSettings {
         peekEnabled = defaults.bool(forKey: "peekEnabled")
         peekDelay = defaults.double(forKey: "peekDelay")
         livePreviews = defaults.bool(forKey: "livePreviews")
+        scrollInPins = defaults.bool(forKey: "scrollInPins")
         callForAttention = defaults.bool(forKey: "callForAttention")
         groupWindows = defaults.bool(forKey: "groupWindows")
         showAudioIndicator = defaults.bool(forKey: "showAudioIndicator")

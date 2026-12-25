@@ -3,7 +3,8 @@ import DocklaneCore
 
 /// Live previews pinned on top of everything: a small always-on-top copy of a window (a video,
 /// a build log, a meeting) that follows it live. Drag to move, drag an edge to resize, click to
-/// switch to the window, × to unpin. It is away while its window is in use.
+/// switch to the window, × to unpin. It is away while its window is in use. Scrolling in it scrolls the
+/// window when the setting is on.
 @MainActor
 final class LivePins {
     static let shared = LivePins()
@@ -47,6 +48,16 @@ final class LivePinPanel: NSPanel {
     private var isClosed = false
     /// Its window is in use, so the copy is not needed. Nil until it was shown or hidden once.
     private var isAway: Bool?
+    private let notice = NSTextField(labelWithString: String(localized: "Can't scroll here"))
+    private var noticeEnd: Task<Void, Never>?
+    private var scrolling: Task<Void, Never>?
+    private lazy var scroller = PinScroller { [window] in
+        // What a linked app is about to click must not move away under it.
+        guard GnomonLink.shared.mark(for: [window], badgeCarriers: [window.id])?.state != .working else { return nil }
+        return ScrollBar.of(window, at: $0)
+    } refuse: { [weak self] in
+        self?.showNotice()
+    }
 
     private static let width: CGFloat = 320
     private static let margin: CGFloat = 16
@@ -99,6 +110,17 @@ final class LivePinPanel: NSPanel {
         closeButton.action = #selector(unpin)
         closeButton.isHidden = true
         content.addSubview(closeButton)
+        notice.font = .systemFont(ofSize: 11, weight: .medium)
+        notice.textColor = .white
+        notice.alignment = .center
+        notice.wantsLayer = true
+        notice.layer?.backgroundColor = NSColor.black.withAlphaComponent(0.72).cgColor
+        notice.layer?.cornerRadius = 7
+        notice.alphaValue = 0
+        let room = notice.intrinsicContentSize
+        notice.frame = CGRect(x: (size.width - room.width - 16) / 2, y: 10, width: room.width + 16, height: room.height)
+        notice.autoresizingMask = [.minXMargin, .maxXMargin, .maxYMargin]
+        content.addSubview(notice)
         content.addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
                                                owner: self, userInfo: nil))
         contentView = content
@@ -160,6 +182,31 @@ final class LivePinPanel: NSPanel {
         guard event.clickCount >= 1, press?.isClick(endingAt: NSEvent.mouseLocation) == true else { return }
         if let current = WindowEngine.shared.windows.first(where: { $0.id == window.id }) {
             WindowFocuser.focus(current)
+        }
+    }
+
+    /// Never brings the window forward: where it cannot scroll, the pin only says so.
+    override func scrollWheel(with event: NSEvent) {
+        guard AppSettings.shared.scrollInPins, isAway != true,
+              let bounds = WindowEngine.shared.windows.first(where: { $0.id == window.id })?.bounds.size else { return }
+        let place = CGPoint(x: event.locationInWindow.x, y: frame.height - event.locationInWindow.y)
+        let distance = PinScroll.distance(event.scrollingDeltaY, isPrecise: event.hasPreciseScrollingDeltas, copy: frame.size, window: bounds)
+        let point = PinScroll.point(place, copy: frame.size, window: bounds)
+        guard scroller.scroll(distance, at: point, time: event.timestamp), scrolling == nil else { return }
+        // The app is asked 30 times a second at most, as often as the copy changes.
+        scrolling = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(33))
+            self?.scrolling = nil
+            if self?.isClosed == false { self?.scroller.flush() }
+        }
+    }
+
+    private func showNotice() {
+        notice.animator().alphaValue = 1
+        noticeEnd?.cancel()
+        noticeEnd = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(1.5))
+            if !Task.isCancelled { self?.notice.animator().alphaValue = 0 }
         }
     }
 
