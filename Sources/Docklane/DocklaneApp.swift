@@ -3,6 +3,14 @@ import DocklaneCore
 import SwiftUI
 
 @main
+private enum Main {
+    static func main() {
+        // Before the first line that anything prints.
+        if (0...2).contains(where: LinkPeer.isNamedConnection) { exit(1) }
+        DocklaneApp.main()
+    }
+}
+
 struct DocklaneApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 

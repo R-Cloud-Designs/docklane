@@ -1,0 +1,22 @@
+{"from":"docklane","when":"first line of every connection","line":{"event":"ready","v":1}}
+{"from":"sundial","when":"after ready","line":{"op":"follows"},"answer":{"ok":true,"follows":[]}}
+{"from":"sundial","when":"a health question, or to find a window","line":{"op":"windows"},"answer":{"ok":true,"windows":[{"id":12,"pid":501,"app":"Notes","bundle":"com.example.notes","title":"Puzzle ideas","desktop":2,"fullScreen":false,"current":true,"minimized":false,"focused":true}]}}
+{"from":"openskydive","when":"before a task","line":{"op":"windows"},"answer":{"ok":true,"windows":[]}}
+{"from":"openskydive","when":"a window is meant","line":{"op":"focus","id":12},"answer":{"ok":true}}
+{"from":"openskydive","when":"it did not come to the front","line":{"op":"focus","id":13},"answer":{"ok":false,"error":"not focused"}}
+{"from":"openskydive","when":"it is closed","line":{"op":"focus","id":14},"answer":{"ok":false,"error":"gone"}}
+{"from":"sundial","when":"a task works, its window is known","line":{"op":"marks","marks":[{"id":12,"bundle":"com.example.notes","state":"working","line":"Types the title","key":"t-1","choices":["Stop"]}]},"answer":{"ok":true}}
+{"from":"sundial","when":"a task works, its window is not known","line":{"op":"marks","marks":[{"bundle":"dev.openskydive.app","state":"working","line":"Opens Notes","key":"t-1","choices":["Stop"]}]},"answer":{"ok":true}}
+{"from":"sundial","when":"a question","line":{"op":"marks","marks":[{"bundle":"dev.sundial-rust.gnomon","state":"needs","line":"Keep the draft?","key":"q-1","choices":["Yes","No"]}]},"answer":{"ok":true}}
+{"from":"sundial","when":"a risky step: the yes is given in Gnomon","line":{"op":"marks","marks":[{"bundle":"dev.sundial-rust.gnomon","state":"needs","line":"Send the message?","key":"r-1","choices":["Open"]}]},"answer":{"ok":true}}
+{"from":"sundial","when":"after a click on Open: still a question, so a new key","line":{"op":"marks","marks":[{"bundle":"dev.sundial-rust.gnomon","state":"needs","line":"Send the message?","key":"r-2","choices":["Open"]}]},"answer":{"ok":true}}
+{"from":"sundial","when":"a task ended","line":{"op":"marks","marks":[{"bundle":"dev.openskydive.app","state":"done","line":"Task ended"}]},"answer":{"ok":true}}
+{"from":"sundial","when":"nothing goes on","line":{"op":"marks","marks":[]},"answer":{"ok":true}}
+{"from":"docklane","when":"the owner clicked a choice","line":{"event":"answer","key":"q-1","choice":1,"text":"No"}}
+{"from":"docklane","when":"the owner follows a window","line":{"event":"follow","on":true,"window":{"id":12,"pid":501,"app":"Notes","bundle":"com.example.notes","title":"Puzzle ideas","desktop":2,"fullScreen":false,"current":true,"minimized":false,"focused":true}}}
+{"from":"docklane","when":"a request that this Docklane does not know; the connection goes on","line":{"ok":false,"error":"bad request"}}
+{"from":"docklane","when":"the program is not signed as agreed","line":{"ok":false,"error":"not allowed"}}
+{"from":"docklane","when":"a line came before ready; the connection ends","line":{"ok":false,"error":"wait for ready"}}
+{"from":"docklane","when":"something waits behind a request, sent before its answer; the connection ends","line":{"ok":false,"error":"one at a time"}}
+{"from":"docklane","when":"a line that is not JSON with an op, or is too long; the connection ends","line":{"ok":false,"error":"no request"}}
+{"from":"sundial","when":"one mark cannot be read","next":true,"line":{"op":"marks","marks":[{"id":12,"state":"asleep"},{"id":13,"state":"done"}]},"answer":{"ok":true,"skipped":1}}

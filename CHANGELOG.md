@@ -27,7 +27,8 @@ All notable changes to Docklane are listed here. The format follows
 - Local link for Gnomon, off by default (`defaults write io.github.mertdurukan.docklane gnomonLink
   -bool YES`): another app of yours can list and focus windows, hear which ones you follow, and tell
   what goes on in them. The edge of a tile then fills with the real progress, and the tile shows the
-  time left and calls when the work is done or needs you
+  time left and calls when the work is done or needs you. Only apps signed by who signed Docklane, with
+  the hardened runtime, can use the link; a build without a certificate lets nobody in
 - Answer on the tile: a question of the linked app shows on the tile of its window with up to four
   buttons, and the click goes back to that app only. Clicks made by a program never answer. An app
   without windows gets a small tile at the start of the panel while it asks or has news
@@ -56,6 +57,7 @@ All notable changes to Docklane are listed here. The format follows
 ### Fixed
 
 - A live preview goes back to real time after macOS ended its stream
+- A live preview of a window that stands still is no longer drawn again and again
 - One mark that Docklane cannot read no longer keeps the old marks of the linked app on the tiles
 - Hovering a tile sometimes opened nothing until Docklane was restarted, when the end of a menu was missed
 - A window put back under the panel within three seconds stayed there, and windows were moved

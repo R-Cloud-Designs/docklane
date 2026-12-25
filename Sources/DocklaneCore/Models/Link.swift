@@ -24,6 +24,11 @@ public enum LinkRequest: Equatable, Sendable {
         let marks: [Lenient<LinkMark>]?
     }
 
+    /// Whether the line has the form of a request, also of one that only a newer app knows.
+    public static func isForm(_ line: Data) -> Bool {
+        ((try? JSONSerialization.jsonObject(with: line)) as? [String: Any])?["op"] is String
+    }
+
     /// Nil when the line is not a request.
     public init?(line: Data) {
         guard let body = try? JSONDecoder().decode(Body.self, from: line) else { return nil }
@@ -130,6 +135,9 @@ public struct LinkLines: Sendable {
     private var line = Data()
     private var isTooLong = false
 
+    /// Whether a part of a line is waiting for its end.
+    public var hasRest: Bool { isTooLong || !line.isEmpty }
+
     public init() {}
 
     public mutating func append(_ bytes: some Sequence<UInt8>) -> [Data?] {
@@ -153,6 +161,8 @@ public struct LinkLines: Sendable {
 
 /// A line to the other app.
 public enum LinkReply: Sendable {
+    /// The first line of a connection. What is sent before it is not read, and ends the connection.
+    case ready
     case ok
     /// `windows` in the order they are listed.
     case windows([DockWindow], spaces: [SpaceInfo], focused: WindowNumber?)
@@ -167,6 +177,7 @@ public enum LinkReply: Sendable {
     public var line: Data {
         var body: [String: Any] = ["ok": true]
         switch self {
+        case .ready: body = ["event": "ready", "v": 1]
         case .ok: break
         case .error(let reason): body = ["ok": false, "error": reason]
         case .windows(let windows, let spaces, let focused):

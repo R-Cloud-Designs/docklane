@@ -24,7 +24,8 @@ let package = Package(
         .testTarget(
             name: "DocklaneCoreTests",
             dependencies: ["DocklaneCore", "Docklane"],
-            path: "Tests/DocklaneCoreTests"
+            path: "Tests/DocklaneCoreTests",
+            exclude: ["link-lines.jsonl"]
         ),
     ],
     swiftLanguageModes: [.v6]

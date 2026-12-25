@@ -141,6 +141,7 @@ final class LinkServer {
     private static let maximumClients = 16
 
     private let patience: TimeInterval
+    private let admits: @Sendable (LinkPeer) -> Bool
     private let answer: Answer
     private let closed: @MainActor (_ client: Int) -> Void
     private var listener: DispatchSourceRead?
@@ -151,9 +152,11 @@ final class LinkServer {
     private var outlets: [Int: LinkOutlet] = [:]
 
     /// `patience`: how long a client may leave a line unread before it is let go.
+    /// `admits`: whether a program may use the link.
     /// `closed`: the connection of `client` ended, after its last answer.
-    init(patience: TimeInterval = 5, answer: @escaping Answer, closed: @escaping @MainActor (_ client: Int) -> Void) {
+    init(patience: TimeInterval = 5, admits: @escaping @Sendable (LinkPeer) -> Bool = \.isFriend, answer: @escaping Answer, closed: @escaping @MainActor (_ client: Int) -> Void) {
         self.patience = patience
+        self.admits = admits
         self.answer = answer
         self.closed = closed
     }
@@ -230,23 +233,46 @@ final class LinkServer {
         }
     }
 
-    /// Until the client is gone.
+    /// Until the client is gone, or another program than the one let in uses its connection.
     private nonisolated func serve(_ fd: Int32, client: Int, outlet: LinkOutlet) {
+        guard let peer = LinkPeer(of: fd), admits(peer) else { return refuse(outlet) }
+        // What is here already may come from another program that has since turned into this one.
+        guard !Self.isWaiting(fd) else { return refuse(outlet, "wait for ready") }
+        outlet.put(.ready)
         var lines = LinkLines()
         var buffer = [UInt8](repeating: 0, count: 4096)
         while true {
             let count = read(fd, &buffer, buffer.count)
             if count < 0 && errno == EINTR { continue }
             guard count > 0 else { return }
-            for line in lines.append(buffer[..<count]) {
+            guard LinkPeer(of: fd) == peer else { return refuse(outlet) }
+            let new = lines.append(buffer[..<count])
+            // Two programs can share a connection, and what a friend prints then vouches for the line of the
+            // other. A friend that knows it is on the link sends one request and waits for the answer. Looked
+            // at after the peer: what comes in later cannot have vouched.
+            guard new.allSatisfy({ $0.map(LinkRequest.isForm) ?? false }) else { return refuse(outlet, "no request") }
+            guard new.isEmpty || new.count == 1 && !lines.hasRest && !Self.isWaiting(fd) else { return refuse(outlet, "one at a time") }
+            for line in new {
                 if let request = line.flatMap(LinkRequest.init(line:)) {
                     respond(to: request, client: client, outlet: outlet)
                 } else {
-                    outlet.put(.error(line == nil ? "line too long" : "bad request"))
+                    outlet.put(.error("bad request"))
                 }
                 guard outlet.drain() else { return }
             }
         }
+    }
+
+    /// Whether something came in that was not read yet.
+    private nonisolated static func isWaiting(_ fd: Int32) -> Bool {
+        var byte: UInt8 = 0
+        return recv(fd, &byte, 1, MSG_PEEK | MSG_DONTWAIT) > 0
+    }
+
+    private nonisolated func refuse(_ outlet: LinkOutlet, _ reason: String = "not allowed") {
+        linkLog.notice("a program was refused: \(reason, privacy: .public)")
+        outlet.put(.error(reason))
+        _ = outlet.drain()
     }
 
     /// Answers on the main actor while this (connection) thread waits.

@@ -1,10 +1,11 @@
+import os
 import XCTest
 @testable import Docklane
 @testable import DocklaneCore
 
-private func window(_ id: WindowNumber, _ bundleID: String = "app", title: String = "", onScreen: Bool = true,
+private func window(_ id: WindowNumber, _ bundleID: String = "app", app: String = "App", title: String = "", onScreen: Bool = true,
                     minimized: Bool = false, spaces: [UInt64] = []) -> DockWindow {
-    DockWindow(id: id, pid: 501, bundleID: bundleID, appName: "App", title: title, bounds: .zero,
+    DockWindow(id: id, pid: 501, bundleID: bundleID, appName: app, title: title, bounds: .zero,
                isOnScreen: onScreen, isMinimized: minimized, spaceIDs: spaces)
 }
 
@@ -169,6 +170,42 @@ final class LinkTests: XCTestCase {
     }
 }
 
+/// `link-lines.jsonl` holds the real lines of the link. Gnomon and Open Skydive test their side against a
+/// copy, so a change starts there. `next`: agreed, not built.
+final class LinkLinesTests: XCTestCase {
+    func testTheSharedLines() throws {
+        let file = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "link-lines.jsonl")
+        let rows = try String(contentsOf: file, encoding: .utf8).split(separator: "\n").map {
+            try XCTUnwrap(JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any], String($0))
+        }
+        XCTAssertGreaterThan(rows.count, 10)
+        for row in rows where row["next"] == nil {
+            let when = try XCTUnwrap(row["when"] as? String), line = try XCTUnwrap(row["line"] as? NSDictionary)
+            if row["from"] as? String == "docklane" {
+                XCTAssertTrue(Self.sent.contains(line), when)
+                continue
+            }
+            XCTAssertTrue(Self.sent.contains(try XCTUnwrap(row["answer"] as? NSDictionary)), when)
+            let request = try XCTUnwrap(LinkRequest(line: JSONSerialization.data(withJSONObject: line)), when)
+            guard case .marks(let marks) = request else { continue }
+            let raw = try XCTUnwrap(line["marks"] as? [NSDictionary])
+            XCTAssertEqual(marks.map(\.line), raw.map { $0["line"] as? String }, when)
+            XCTAssertEqual(marks.map(\.question?.choices), raw.map { $0["choices"] as? [String] }, when)
+        }
+    }
+
+    /// What Docklane says, by its own code.
+    private static var sent: [NSDictionary] {
+        let space = SpaceInfo(id: 11, isFullScreen: false, desktopNumber: 2, display: "a", isShown: true)
+        let notes = window(12, "com.example.notes", app: "Notes", title: "Puzzle ideas", spaces: [11])
+        let errors = ["not focused", "gone", "bad request", "not allowed", "wait for ready", "no request", "one at a time"].map(LinkReply.error)
+        let replies: [LinkReply] = [.ready, .ok, .follows([], spaces: [], focused: nil), .windows([], spaces: [], focused: nil),
+                                    .windows([notes], spaces: [space], focused: 12), .answer(key: "q-1", choice: 1, text: "No"),
+                                    .follow(isOn: true, notes, spaces: [space], focused: 12)] + errors
+        return replies.compactMap { try? JSONSerialization.jsonObject(with: $0.line) as? NSDictionary }
+    }
+}
+
 /// A real socket in a temporary folder, with made-up windows behind it.
 @MainActor
 final class LinkServerTests: XCTestCase {
@@ -182,8 +219,8 @@ final class LinkServerTests: XCTestCase {
 
     override func tearDown() async throws { unlink(path) }
 
-    private func startServer() -> Bool {
-        let server = LinkServer(patience: 1) { [unowned self] request, client in
+    private func startServer(admits: @escaping @Sendable (LinkPeer) -> Bool = { _ in true }) -> Bool {
+        let server = LinkServer(patience: 1, admits: admits) { [unowned self] request, client in
             switch request {
             case .windows: return .windows([window(1, title: "Notes")], spaces: [], focused: 1)
             case .focus(1): return .ok
@@ -199,6 +236,13 @@ final class LinkServerTests: XCTestCase {
         return server.start(at: path)
     }
 
+    /// A client that waited for the first line.
+    private func connect() async throws -> Client {
+        let client = try Client(path), first = await client.readLine()
+        XCTAssertEqual(first, #"{"event":"ready","v":1}"#)
+        return client
+    }
+
     private func state(_ id: WindowNumber) -> LinkMark.State? { marks.mark(for: [window(id)], badgeCarriers: [])?.state }
 
     private func waitUntil(_ isDone: () -> Bool) async {
@@ -208,7 +252,7 @@ final class LinkServerTests: XCTestCase {
 
     func testEachOperationOnOneConnection() async throws {
         XCTAssertTrue(startServer())
-        let client = try Client(path)
+        let client = try await connect()
         let windows = await client.ask(#"{"op":"windows"}"#)
         XCTAssertTrue(windows.contains(#""title":"Notes""#), windows)
         let answers = await [client.ask(#"{"op":"focus","id":1}"#), client.ask(#"{"op":"focus","id":2}"#), client.ask(#"{"op":"focus","id":3}"#)]
@@ -219,14 +263,36 @@ final class LinkServerTests: XCTestCase {
         client.close()
     }
 
-    func testBrokenAndTooLongLinesAreAnsweredAndTheConnectionGoesOn() async throws {
+    func testALineOfAnotherKindEndsTheConnectionWithNothingDone() async throws {
         XCTAssertTrue(startServer())
-        let client = try Client(path)
+        for line in [#"{"op":"#, "12:00 started", "{}", String(repeating: "x", count: 200_000)] {
+            let client = try await connect()
+            let answer = await client.ask(line), rest = await client.readLine()
+            XCTAssertEqual([answer, rest], [#"{"error":"no request","ok":false}"#, ""], String(line.prefix(20)))
+            client.close()
+        }
+    }
+
+    /// Also half a line behind a request: a log line of a program that shares the connection.
+    func testMoreThanOneRequestAtATimeEndsTheConnectionWithNothingDone() async throws {
+        XCTAssertTrue(startServer())
+        let mark = #"{"op":"marks","marks":[{"id":1,"state":"needs"}]}"#
+        for more in [mark + "\n", "12:00 sta", "{"] {
+            let client = try await connect()
+            client.sendNow(mark + "\n" + more, end: "")
+            let answer = await client.readLine(), rest = await client.readLine()
+            XCTAssertEqual([answer, rest], [#"{"error":"one at a time","ok":false}"#, ""], more)
+            XCTAssertEqual(marks, LinkMarks())
+            client.close()
+        }
+    }
+
+    func testARequestOfANewerAppIsAnsweredAndTheConnectionGoesOn() async throws {
+        XCTAssertTrue(startServer())
+        let client = try await connect()
         _ = await client.ask(#"{"op":"marks","marks":[{"id":1,"state":"working"}]}"#)
-        let broken = await client.ask(#"{"op":"#)
-        XCTAssertEqual(broken, #"{"error":"bad request","ok":false}"#)
-        let long = await client.ask(String(repeating: "x", count: 200_000))
-        XCTAssertEqual(long, #"{"error":"line too long","ok":false}"#)
+        let newer = await client.ask(#"{"op":"later","id":1}"#)
+        XCTAssertEqual(newer, #"{"error":"bad request","ok":false}"#)
         let good = await client.ask(#"{"op":"focus","id":1}"#)
         XCTAssertEqual(good, #"{"ok":true}"#)
         XCTAssertEqual(state(1), .working)
@@ -235,7 +301,7 @@ final class LinkServerTests: XCTestCase {
 
     func testAClosedConnectionTakesOnlyItsMarksAlong() async throws {
         XCTAssertTrue(startServer())
-        let first = try Client(path), second = try Client(path)
+        let first = try await connect(), second = try await connect()
         _ = await first.ask(#"{"op":"marks","marks":[{"id":1,"state":"needs"}]}"#)
         _ = await second.ask(#"{"op":"marks","marks":[{"id":2,"state":"done"}]}"#)
         XCTAssertEqual(state(1), .needs)
@@ -246,24 +312,23 @@ final class LinkServerTests: XCTestCase {
         await waitUntil { marks == LinkMarks() }
     }
 
-    func testAClientThatDoesNotReadHoldsUpNobody() async throws {
+    func testAClientThatDoesNotWaitHoldsUpNobody() async throws {
         XCTAssertTrue(startServer())
-        let deaf = try Client(path)
-        await deaf.send(#"{"op":"marks","marks":[{"id":1,"state":"needs"}]}"#)
+        let deaf = try await connect()
+        _ = await deaf.ask(#"{"op":"marks","marks":[{"id":1,"state":"needs"}]}"#)
+        XCTAssertEqual(state(1), .needs)
         await deaf.send(Array(repeating: #"{"op":"windows"}"#, count: 300).joined(separator: "\n"))
-        let client = try Client(path)
+        let client = try await connect()
         let answer = await client.ask(#"{"op":"focus","id":1}"#)
         XCTAssertEqual(answer, #"{"ok":true}"#)
-        await waitUntil { state(1) == .needs }
-        // Leaves with answers under way: an error for its thread, not the end of the app.
-        deaf.close()
         await waitUntil { state(1) == nil }
+        deaf.close()
         client.close()
     }
 
     func testFollowLinesGoOnlyToWhoAskedAndAfterTheAnswer() async throws {
         XCTAssertTrue(startServer())
-        let follower = try Client(path), other = try Client(path)
+        let follower = try await connect(), other = try await connect()
         _ = await other.ask(#"{"op":"marks","marks":[]}"#)
         servers[0].tellFollowers(.follow(isOn: true, window(8), spaces: [], focused: nil))
         let answer = await follower.ask(#"{"op":"follows"}"#)
@@ -282,7 +347,7 @@ final class LinkServerTests: XCTestCase {
 
     func testAnAnswerGoesOnlyToWhoAsked() async throws {
         XCTAssertTrue(startServer())
-        let other = try Client(path), asker = try Client(path)
+        let other = try await connect(), asker = try await connect()
         _ = await other.ask(#"{"op":"marks","marks":[{"id":2,"state":"needs","key":"q","choices":["Yes"]}]}"#)
         _ = await asker.ask(#"{"op":"marks","marks":[{"id":1,"state":"needs","key":"q","choices":["Yes","No"]}]}"#)
         let mark = try XCTUnwrap(marks.mark(for: [window(1)], badgeCarriers: []))
@@ -304,7 +369,7 @@ final class LinkServerTests: XCTestCase {
             client.sendNow(#"{"op":"windows"}"#)
             client.close()
         }
-        let client = try Client(path)
+        let client = try await connect()
         let answer = await client.ask(#"{"op":"focus","id":1}"#)
         XCTAssertEqual(answer, #"{"ok":true}"#)
         client.close()
@@ -312,7 +377,7 @@ final class LinkServerTests: XCTestCase {
 
     func testAFollowerThatDoesNotReadIsDroppedWithoutAWait() async throws {
         XCTAssertTrue(startServer())
-        let deaf = try Client(path), good = try Client(path)
+        let deaf = try await connect(), good = try await connect()
         _ = await deaf.ask(#"{"op":"marks","marks":[{"id":1,"state":"needs"}]}"#)
         _ = await deaf.ask(#"{"op":"follows"}"#)
         _ = await good.ask(#"{"op":"follows"}"#)
@@ -338,7 +403,7 @@ final class LinkServerTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: path))
 
         XCTAssertTrue(startServer())
-        let client = try Client(path)
+        let client = try await connect()
         let answer = await client.ask(#"{"op":"focus","id":1}"#)
         XCTAssertEqual(answer, #"{"ok":true}"#)
         XCTAssertEqual(try FileManager.default.attributesOfItem(atPath: path)[.posixPermissions] as? Int, 0o600)
@@ -348,7 +413,7 @@ final class LinkServerTests: XCTestCase {
     func testASocketInUseAndOtherFilesStay() async throws {
         XCTAssertTrue(startServer())
         XCTAssertFalse(startServer())
-        let client = try Client(path)
+        let client = try await connect()
         let answer = await client.ask(#"{"op":"focus","id":1}"#)
         XCTAssertEqual(answer, #"{"ok":true}"#)
         client.close()
@@ -360,6 +425,145 @@ final class LinkServerTests: XCTestCase {
         unlink(path)
         path = String(repeating: "long", count: 40)
         XCTAssertFalse(startServer(), "no room for the path in a socket address")
+    }
+}
+
+extension LinkServerTests {
+    /// As it runs in the app: these tests are signed by nobody the link knows.
+    func testAProgramThatIsNotAFriendGetsNothing() async throws {
+        XCTAssertTrue(startServer(admits: \.isFriend))
+        for request in [#"{"op":"windows"}"#, #"{"op":"marks","marks":[{"id":1,"state":"needs"}]}"#] {
+            let client = try Client(path)
+            let first = await client.ask(request), second = await client.readLine()
+            XCTAssertEqual([first, second], [#"{"error":"not allowed","ok":false}"#, ""], request)
+            client.close()
+        }
+        XCTAssertEqual(marks, LinkMarks())
+    }
+
+    /// The socket was let in with this program; `cat` gets hold of it and asks.
+    func testAConnectionIsOnlyForTheProgramThatWasLetIn() async throws {
+        XCTAssertTrue(startServer())
+        let client = try await connect()
+        _ = await client.ask(#"{"op":"marks","marks":[{"id":1,"state":"needs"}]}"#)
+        XCTAssertEqual(marks.mark(for: [window(1)], badgeCarriers: [])?.state, .needs)
+        let cat = Process(), input = Pipe()
+        cat.executableURL = URL(filePath: "/bin/cat")
+        cat.standardInput = input
+        cat.standardOutput = client.handle
+        try cat.run()
+        input.fileHandleForWriting.write(Data("{\"op\":\"windows\"}\n".utf8))
+        let answer = await client.readLine(), rest = await client.readLine()
+        XCTAssertEqual([answer, rest], [#"{"error":"not allowed","ok":false}"#, ""])
+        try input.fileHandleForWriting.close()
+        cat.waitUntilExit()
+        client.close()
+    }
+}
+
+extension LinkServerTests {
+    /// A shell asks, then becomes `nc`, which is let in, before Docklane looks who is there. The test
+    /// reads what comes back.
+    func testAProgramThatTurnsIntoAFriendGetsNothing() async throws {
+        XCTAssertTrue(startServer { $0.fits(#"identifier "com.apple.nc" and anchor apple"#) })
+        let client = try Client(path), other = path + "x"
+        defer { unlink(other) }
+        let shell = Process()
+        shell.executableURL = URL(filePath: "/bin/sh")
+        shell.arguments = ["-c", #"echo '{"op":"windows"}' >&0; exec /usr/bin/nc -lU "$0""#, other]
+        shell.standardInput = client.handle
+        try holdMainActor(until: other) { try shell.run() }
+        // Reading at once would show who really holds the connection.
+        try await Task.sleep(for: .milliseconds(300))
+        let answer = await client.readLine(), rest = await client.readLine()
+        XCTAssertEqual([answer, rest], [#"{"error":"wait for ready","ok":false}"#, ""])
+        shell.terminate()
+        shell.waitUntilExit()
+        client.close()
+    }
+
+    /// The server lets nobody in meanwhile. `file` appears when the shell has become `nc`.
+    private func holdMainActor(until file: String, _ start: () throws -> Void) throws {
+        try start()
+        for _ in 0..<200 where !FileManager.default.fileExists(atPath: file) { usleep(10_000) }
+        XCTAssertTrue(FileManager.default.fileExists(atPath: file))
+    }
+}
+
+extension LinkServerTests {
+    /// By hand, with a signed client: LINK_HOME is its home folder, LINK_TEAM the team that signs. The client
+    /// may refuse this test, which is not Docklane; here only whether it is let in counts.
+    func testASignedClientIsLetIn() async throws {
+        let environment = ProcessInfo.processInfo.environment
+        guard let home = environment["LINK_HOME"], let team = environment["LINK_TEAM"] else { throw XCTSkip("needs a signed client") }
+        let folder = URL(filePath: home).appending(path: "Library/Application Support/Docklane")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        path = folder.appending(path: "link.sock").path(percentEncoded: false)
+        let looks = OSAllocatedUnfairLock(initialState: [Bool]())
+        XCTAssertTrue(startServer { peer in
+            let isFriend = peer.isFriend(of: team)
+            looks.withLock { $0.append(isFriend) }
+            return isFriend
+        })
+        for _ in 0..<600 where looks.withLock(\.isEmpty) { try await Task.sleep(for: .milliseconds(100)) }
+        XCTAssertEqual(looks.withLock { $0.first }, true)
+    }
+}
+
+final class LinkPeerTests: XCTestCase {
+    /// `nc`, signed by Apple, is at the other end.
+    func testAProgramIsKnownByItsSignature() throws {
+        let path = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString.prefix(8)).sock").path(percentEncoded: false)
+        defer { unlink(path) }
+        let listener = socket(AF_UNIX, SOCK_STREAM, 0)
+        defer { close(listener) }
+        XCTAssertEqual(withAddress(path) { Darwin.bind(listener, $0, $1) }, 0)
+        XCTAssertEqual(listen(listener, 1), 0)
+        let nc = Process(), input = Pipe()
+        nc.executableURL = URL(filePath: "/usr/bin/nc")
+        nc.arguments = ["-U", path]
+        nc.standardInput = input
+        try nc.run()
+        let connection = accept(listener, nil, nil)
+        defer { close(connection) }
+        let peer = try XCTUnwrap(LinkPeer(of: connection))
+        XCTAssertTrue(peer.fits(#"identifier "com.apple.nc" and anchor apple"#))
+        for rule in [#"identifier "dev.sundial-rust.runner" and anchor apple"#, LinkPeer.rule(for: "com.apple.nc", team: "PUZZLEBOX1"), "no rule", ""] {
+            XCTAssertFalse(peer.fits(rule), rule)
+        }
+        XCTAssertFalse(peer.isFriend)
+        XCTAssertEqual(peer.status.map { $0 & 1 }, 1, "valid")
+        XCTAssertEqual(LinkPeer(of: connection), peer)
+        nc.terminate()
+        nc.waitUntilExit()
+        XCTAssertFalse(peer.fits(#"identifier "com.apple.nc" and anchor apple"#), "it is gone")
+    }
+
+    func testAConnectionToASocketWithAPathIsKnownFromBothEnds() throws {
+        let path = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString.prefix(8)).sock").path(percentEncoded: false)
+        let listener = socket(AF_UNIX, SOCK_STREAM, 0)
+        XCTAssertEqual(withAddress(path) { Darwin.bind(listener, $0, $1) }, 0)
+        XCTAssertEqual(listen(listener, 1), 0)
+        let one = socket(AF_UNIX, SOCK_STREAM, 0)
+        XCTAssertEqual(withAddress(path) { connect(one, $0, $1) }, 0)
+        let other = accept(listener, nil, nil)
+        // Its file may be gone already.
+        unlink(path)
+        var pair: [Int32] = [0, 0]
+        XCTAssertEqual(socketpair(AF_UNIX, SOCK_STREAM, 0, &pair), 0)
+        let pipe = Pipe(), internet = socket(AF_INET, SOCK_STREAM, 0)
+        XCTAssertEqual([one, other].map(LinkPeer.isNamedConnection), [true, true])
+        for file in pair + [pipe.fileHandleForReading.fileDescriptor, pipe.fileHandleForWriting.fileDescriptor, internet, -1] {
+            XCTAssertFalse(LinkPeer.isNamedConnection(file))
+        }
+        ([one, other, listener, internet] + pair).forEach { close($0) }
+    }
+
+    func testOnlyAProgramClosedToOthersCounts() {
+        XCTAssertTrue(LinkPeer.isClosed(0x2201_0001))
+        for open: UInt32 in [0x2200_0001, 0x2201_0005, 0x3201_0001, 0x2201_0000, 0] {
+            XCTAssertFalse(LinkPeer.isClosed(open), String(open, radix: 16))
+        }
     }
 }
 
@@ -388,10 +592,12 @@ private final class Client: Sendable {
 
     func close() { _ = Darwin.close(fd) }
 
+    var handle: FileHandle { FileHandle(fileDescriptor: fd, closeOnDealloc: false) }
+
     nonisolated func send(_ line: String) async { sendNow(line) }
 
-    func sendNow(_ line: String) {
-        let bytes = Array((line + "\n").utf8)
+    func sendNow(_ line: String, end: String = "\n") {
+        let bytes = Array((line + end).utf8)
         var sent = 0
         while sent < bytes.count {
             let count = bytes[sent...].withUnsafeBytes { write(fd, $0.baseAddress, $0.count) }
