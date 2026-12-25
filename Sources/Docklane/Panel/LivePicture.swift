@@ -62,10 +62,13 @@ final class LivePicture: NSView {
         hasFrames = false
         work = Task {
             await takeStill()
-            await openStream()
+            var seconds = 0
             while !Task.isCancelled {
+                // Again when it failed or macOS ended it (sleep, another display).
+                if stream == nil, seconds % 5 == 0 { await openStream() }
                 try? await Task.sleep(for: .seconds(1))
                 await takeStill()
+                seconds += 1
             }
         }
     }
@@ -116,23 +119,29 @@ final class LivePicture: NSView {
                 self.hasFrames = true
                 self.show(frame.surface, part: frame.part, size: frame.windowSize)
             }
-        } onStop: { [weak self] in
-            Task { @MainActor in self?.hasFrames = false }
+        } onStop: { [weak self] stream in
+            Task { @MainActor in self?.streamEnded(stream) }
         }
         let stream = SCStream(filter: SCContentFilter(desktopIndependentWindow: source), configuration: configuration(), delegate: receiver)
+        self.stream = stream
+        self.receiver = receiver
         do {
             try stream.addStreamOutput(receiver, type: .screen, sampleHandlerQueue: .global(qos: .userInteractive))
             try await stream.startCapture()
         } catch {
+            streamEnded(stream)
             pictureLog.error("stream for window \(self.subject.id, privacy: .public) failed, using stills: \(error.localizedDescription, privacy: .public)")
             return
         }
-        guard !Task.isCancelled else {
-            try? await stream.stopCapture()
-            return
-        }
-        self.stream = stream
-        self.receiver = receiver
+        if Task.isCancelled { try? await stream.stopCapture() }
+    }
+
+    /// An earlier stream may still report its end after a new one was opened.
+    private func streamEnded(_ ended: SCStream) {
+        guard ended === stream else { return }
+        stream = nil
+        receiver = nil
+        hasFrames = false
     }
 
     private func configuration() -> SCStreamConfiguration {
@@ -199,9 +208,9 @@ private struct Frame: @unchecked Sendable {
 
 private final class FrameReceiver: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Sendable {
     private let onFrame: @Sendable (Frame) -> Void
-    private let onStop: @Sendable () -> Void
+    private let onStop: @Sendable (SCStream) -> Void
 
-    init(onFrame: @escaping @Sendable (Frame) -> Void, onStop: @escaping @Sendable () -> Void) {
+    init(onFrame: @escaping @Sendable (Frame) -> Void, onStop: @escaping @Sendable (SCStream) -> Void) {
         self.onFrame = onFrame
         self.onStop = onStop
     }
@@ -210,5 +219,5 @@ private final class FrameReceiver: NSObject, SCStreamOutput, SCStreamDelegate, @
         if type == .screen, let frame = Frame(sampleBuffer) { onFrame(frame) }
     }
 
-    func stream(_ stream: SCStream, didStopWithError error: any Error) { onStop() }
+    func stream(_ stream: SCStream, didStopWithError error: any Error) { onStop(stream) }
 }

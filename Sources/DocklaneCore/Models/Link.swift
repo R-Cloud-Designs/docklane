@@ -13,7 +13,7 @@ import Foundation
 public enum LinkRequest: Equatable, Sendable {
     case windows
     case focus(WindowNumber)
-    /// Replaces all marks of the connection.
+    /// Replaces all marks of the connection. One that cannot be read is left out, the others count.
     case marks([LinkMark])
     /// The windows the user follows, and from then on every change (`LinkReply.follow`).
     case follows
@@ -21,7 +21,7 @@ public enum LinkRequest: Equatable, Sendable {
     private struct Body: Decodable {
         let op: String
         let id: WindowNumber?
-        let marks: [LinkMark]?
+        let marks: [Lenient<LinkMark>]?
     }
 
     /// Nil when the line is not a request.
@@ -31,7 +31,7 @@ public enum LinkRequest: Equatable, Sendable {
         case ("windows", _, _): self = .windows
         case ("follows", _, _): self = .follows
         case ("focus", let id?, _): self = .focus(id)
-        case ("marks", _, let marks?): self = .marks(marks)
+        case ("marks", _, let marks?): self = .marks(marks.compactMap(\.value))
         default: return nil
         }
     }

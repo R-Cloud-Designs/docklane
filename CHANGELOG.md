@@ -55,6 +55,8 @@ All notable changes to Docklane are listed here. The format follows
 
 ### Fixed
 
+- A live preview goes back to real time after macOS ended its stream
+- One mark that Docklane cannot read no longer keeps the old marks of the linked app on the tiles
 - Hovering a tile sometimes opened nothing until Docklane was restarted, when the end of a menu was missed
 - A window put back under the panel within three seconds stayed there, and windows were moved
   while they were still being dragged

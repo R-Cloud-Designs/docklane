@@ -31,11 +31,18 @@ final class LinkTests: XCTestCase {
     func testEverythingElseIsNoRequest() {
         for text in ["", "nonsense", "[]", "{}", "null", #"{"op":7}"#, #"{"op":"quit"}"#, #"{"op":"focus"}"#,
                      #"{"op":"focus","id":-1}"#, #"{"op":"focus","id":99999999999}"#, #"{"op":"focus","id":"1"}"#,
-                     #"{"op":"marks"}"#, #"{"op":"marks","marks":[{"id":1,"state":"asleep"}]}"#,
-                     #"{"op":"marks","marks":[{"state":"done"}]}"#, String(repeating: "[", count: 60_000)] {
+                     #"{"op":"marks"}"#, #"{"op":"marks","marks":7}"#, String(repeating: "[", count: 60_000)] {
             XCTAssertNil(request(text), String(text.prefix(60)))
         }
         XCTAssertNil(LinkRequest(line: Data([0xFF, 0x00, 0xC3])))
+    }
+
+    func testAMarkThatCannotBeReadDoesNotTakeTheOthersAlong() {
+        for bad in [#"{"id":1,"state":"asleep"}"#, #"{"id":1}"#, #"{"state":"done"}"#, #"{"id":"1","state":"done"}"#, "7", "null", "[]"] {
+            XCTAssertEqual(marks(#"[{"id":7,"state":"needs"},\#(bad),{"id":8,"state":"done"}]"#).map(\.id), [7, 8], bad)
+            // Nothing old stays on the tiles.
+            XCTAssertEqual(request(#"{"op":"marks","marks":[\#(bad)]}"#), .marks([]), bad)
+        }
     }
 
     func testLineOfAMarkIsShortAndOneLine() {
