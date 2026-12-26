@@ -77,11 +77,13 @@ public struct LinkMark: Decodable, Equatable, Sendable {
     public let question: Question?
     /// The other app shows this question on the screen itself now: the user is asked once. Only for `needs`.
     public let isQuiet: Bool
+    /// The work waits, because the user has the mouse or the keyboard. Only for `working`.
+    public let isPaused: Bool
 
     /// Whether its tile calls the user.
     public var calls: Bool { state != .working && !isQuiet }
 
-    private enum CodingKeys: CodingKey { case id, bundle, state, line, progress, endsMs, key, choices, quiet }
+    private enum CodingKeys: CodingKey { case id, bundle, state, line, progress, endsMs, key, choices, quiet, paused }
 
     public init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
@@ -97,6 +99,7 @@ public struct LinkMark: Decodable, Equatable, Sendable {
         question = Question(key: try? values.decode(String.self, forKey: .key),
                             choices: try? values.decode([String].self, forKey: .choices))
         isQuiet = state == .needs && (try? values.decode(Bool.self, forKey: .quiet)) == true
+        isPaused = state == .working && (try? values.decode(Bool.self, forKey: .paused)) == true
         if id == nil && bundle == nil {
             throw DecodingError.valueNotFound(WindowNumber.self, .init(codingPath: values.codingPath, debugDescription: "no id or bundle"))
         }
@@ -182,8 +185,9 @@ public enum LinkReply: Sendable {
     case ok
     /// Done, but this many marks could not be read.
     case skipped(Int)
-    /// `windows` in the order they are listed.
-    case windows([DockWindow], spaces: [SpaceInfo], focused: WindowNumber?)
+    /// `windows` in the order they are listed. `isPrivate`: for windows of browsers, as far as it is known.
+    /// `blurred`: bundle ids of the apps whose pictures and words the user hides, with or without a window.
+    case windows([DockWindow], spaces: [SpaceInfo], focused: WindowNumber?, isPrivate: [WindowNumber: Bool] = [:], blurred: [String] = [])
     case follows([DockWindow], spaces: [SpaceInfo], focused: WindowNumber?)
     /// Not an answer: the user follows `window`, or no longer does (`isOn`).
     case follow(isOn: Bool, DockWindow, spaces: [SpaceInfo], focused: WindowNumber?)
@@ -199,8 +203,13 @@ public enum LinkReply: Sendable {
         case .ok: break
         case .skipped(let count): body["skipped"] = count
         case .error(let reason): body = ["ok": false, "error": reason]
-        case .windows(let windows, let spaces, let focused):
-            body["windows"] = windows.map { Self.describe($0, spaces: spaces, isFocused: $0.id == focused) }
+        case .windows(let windows, let spaces, let focused, let isPrivate, let blurred):
+            body["blurred"] = blurred
+            body["windows"] = windows.map { window in
+                var its = Self.describe(window, spaces: spaces, isFocused: window.id == focused)
+                its["private"] = isPrivate[window.id]
+                return its
+            }
         case .follows(let windows, let spaces, let focused):
             body["follows"] = windows.map { Self.describe($0, spaces: spaces, isFocused: $0.id == focused) }
         case .answer(let key, let choice, let text):

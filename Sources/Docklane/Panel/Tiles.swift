@@ -45,6 +45,10 @@ struct WindowTile: View {
     private var title: String { group == nil ? windowTitle : window.appName }
     private var isFolded: Bool { window.isMinimized || window.isAppWithoutWindows || group?.isOpen == true }
     private var isPrivate: Bool { settings.isPrivate(window.bundleID) }
+    /// The words of a mark are hidden like the picture. Without them nobody can answer a question; a Stop
+    /// needs none.
+    private var line: String? { isPrivate ? nil : mark?.line }
+    private var question: LinkMark.Question? { isPrivate && mark?.state != .working ? nil : mark?.question }
 
     var body: some View {
         let size = metrics.plateSize(imageSize: image?.size, edge: edge, isMinimized: isFolded)
@@ -53,7 +57,7 @@ struct WindowTile: View {
                              height: size.height - PanelMetrics.pictureInset - metrics.captionHeight)
         let showsPicture = !metrics.isSmall && picture.height > 0
 
-        let asks = mark?.question != nil, isWide = asks && !edge.isVertical
+        let asks = question != nil, isWide = asks && !edge.isVertical
         // Small tiles have the question beside or under the caption, the others on the picture.
         let layout = isWide && !showsPicture ? AnyLayout(HStackLayout(spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
 
@@ -82,7 +86,7 @@ struct WindowTile: View {
                 if isCalling && !isFocused {
                     RunningLight()
                 } else if follow != nil || isAtWork {
-                    FollowLight(color: isFocused ? .white : .controlAccentColor, isMoving: isBusy || isAtWork,
+                    FollowLight(color: isFocused ? .white : .controlAccentColor, isMoving: mark?.isPaused != true && (isBusy || isAtWork),
                                 progress: isAtWork ? mark?.progress : nil)
                         .allowsHitTesting(false)
                         .transition(.opacity)
@@ -120,7 +124,7 @@ struct WindowTile: View {
             .accessibilityAction(.default) { if let group, !group.isOpen { group.open() } else { activate() } }
             .accessibilityActions {
                 // Any program can press these, Gnomon too, so they are there only for VoiceOver.
-                if NSWorkspace.shared.isVoiceOverEnabled, let mark, let question = mark.question, GnomonLink.shared.answered(mark) == nil {
+                if NSWorkspace.shared.isVoiceOverEnabled, let mark, let question, GnomonLink.shared.answered(mark) == nil {
                     ForEach(Array(question.choices.enumerated()), id: \.offset) { index, text in
                         Button { GnomonLink.shared.choose(index, of: mark) } label: { Text(verbatim: text) }
                     }
@@ -157,7 +161,7 @@ struct WindowTile: View {
 
     @ViewBuilder
     private func picture(_ size: CGSize) -> some View {
-        if mark?.question != nil {
+        if question != nil {
             answerCard
                 .frame(minWidth: size.width, minHeight: size.height, maxHeight: edge.isVertical ? nil : size.height, alignment: .bottom)
                 .background { GeometryReader { content($0.size) } }
@@ -168,8 +172,8 @@ struct WindowTile: View {
 
     @ViewBuilder
     private var answerCard: some View {
-        if let mark, let question = mark.question {
-            AnswerCard(question: question, line: mark.line, isStep: mark.state == .working, answered: GnomonLink.shared.answered(mark), fontSize: metrics.fontSize,
+        if let mark, let question {
+            AnswerCard(question: question, line: mark.isPaused ? String(localized: "Paused") : line, isStep: mark.state == .working, answered: GnomonLink.shared.answered(mark), fontSize: metrics.fontSize,
                        isWide: !edge.isVertical, isOneRow: metrics.isSmall && !edge.isVertical,
                        choose: { GnomonLink.shared.choose($0, of: mark) }, open: activate)
         }
@@ -183,13 +187,13 @@ struct WindowTile: View {
             }
             VStack(alignment: .leading, spacing: 1) {
                 // A large tile has one line; its picture and icon tell which window it is.
-                Text(verbatim: metrics.isSmall || mark?.question != nil ? title : mark?.line ?? title)
+                Text(verbatim: metrics.isSmall || question != nil ? title : line ?? title)
                     .font(.system(size: metrics.fontSize, weight: .semibold))
                     .foregroundStyle(ink)
                     .lineLimit(1)
                 if metrics.isSmall {
                     Group {
-                        if mark?.question != nil {
+                        if question != nil {
                             Text(verbatim: information ?? "")
                         } else if let follow, mark == nil, follow.quietSince == nil {
                             time(of: follow)
@@ -204,7 +208,7 @@ struct WindowTile: View {
                     .lineLimit(1)
                 }
             }
-            .opacity(metrics.isSmall || settings.alwaysShowTitles || isHovered || isFocused || isCalling || mark?.line != nil || mark?.question != nil ? 1 : 0)
+            .opacity(metrics.isSmall || settings.alwaysShowTitles || isHovered || isFocused || isCalling || line != nil || question != nil ? 1 : 0)
             Spacer(minLength: 0)
             if isPlayingAudio { SoundBars(color: isFocused ? .white : .labelColor).frame(width: 15, height: 13) }
             if let badge { BadgeView(text: badge) }
@@ -243,11 +247,12 @@ struct WindowTile: View {
     private func status(_ width: Duration.UnitsFormatStyle.UnitWidth) -> String? {
         guard let mark else { return followText(width) }
         switch mark.state {
-        case .needs: return mark.line ?? String(localized: "Needs attention")
-        case .done: return mark.line ?? String(localized: "Done")
+        case .needs: return line ?? String(localized: "Needs attention")
+        case .done: return line ?? String(localized: "Done")
+        case .working where mark.isPaused: return String(localized: "Paused")
         case .working:
             let rest = Self.remaining(mark, width).map { String(localized: "About \($0) left") } ?? Self.percent(mark)
-            let known = [mark.line, rest].compactMap { $0 }
+            let known = [line, rest].compactMap { $0 }
             return known.isEmpty ? followText(width) ?? String(localized: "Working…") : known.joined(separator: " · ")
         }
     }
@@ -328,7 +333,7 @@ struct WindowTile: View {
             ZStack {
                 Color.primary.opacity(0.08)
                 // A question would cover half of it.
-                if let appIcon, mark?.question == nil {
+                if let appIcon, question == nil {
                     Image(nsImage: appIcon)
                         .resizable()
                         .aspectRatio(contentMode: .fit)

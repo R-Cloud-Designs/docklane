@@ -33,19 +33,22 @@ All notable changes to Docklane are listed here. The format follows
   buttons, and the click goes back to that app only. Clicks made by a program never answer. An app
   without windows gets a small tile at the start of the panel while it asks, has news or can be stopped.
   A mark of a window that is gone goes to its app. A question that the other app shows on the screen
-  itself does not call a second time
+  itself does not call a second time. The words of a mark are hidden on tiles of blurred apps, and a
+  task that waits because you use the mouse says "Paused"
+- Where you were: when you come back after ten minutes or more, your last three windows show beside the
+  panel for a moment; a click goes to one. Not during a call, while something plays or in full screen.
+  Can be turned off in Settings → Behavior
 - Groups: windows of one app share a tile with their number. It opens when you hover over it and
   closes when the pointer leaves the panel; a click goes to the window of the app you used last.
   Can be turned off in Settings → Appearance
-- Scroll in pinned live previews: the window scrolls behind the other windows, without the pointer or
-  the keyboard going there. Only up and down, and only in apps that let Accessibility move their scroll
-  bar; elsewhere the preview says that it can't. Settings → Behavior, off by default
 
 ### Changed
 
 - A pinned app opens with the first click while another app is in front, not with the second (macOS 15
   and later)
-- A pinned live preview goes away while its own window is in use, and comes back when you leave it
+- A pinned live preview goes away while its own window is in use, and comes back when you leave it. It
+  makes room for a window that the linked app works in, and goes back when the work is done
+- Live previews show 15 pictures a second at most in Low Power Mode
 - The large preview (was: one picture a second) and pinned live previews (was: 10) show the window in
   real time, also from another desktop, and always the whole window. Its tile stands still meanwhile
 - The panel hides while its display shows a full-screen window; the keyboard shortcut still opens it

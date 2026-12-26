@@ -49,6 +49,14 @@ final class LivePicture: NSView {
         clipsToBounds = true
         layerUsesCoreImageFilters = true
         applyPrivacy()
+        NotificationCenter.default.addObserver(self, selector: #selector(powerChanged), name: .NSProcessInfoPowerStateDidChange, object: nil)
+    }
+
+    /// May come on any thread.
+    @objc private nonisolated func powerChanged() {
+        Task { @MainActor in
+            if let stream { try? await stream.updateConfiguration(configuration()) }
+        }
     }
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
@@ -152,7 +160,7 @@ final class LivePicture: NSView {
         configuration.height = max(1, Int(pixels.height))
         configuration.scalesToFit = true
         configuration.ignoreShadowsSingleWindow = true
-        configuration.minimumFrameInterval = CMTime(value: 1, timescale: framesPerSecond)
+        configuration.minimumFrameInterval = CMTime(value: 1, timescale: ProcessInfo.processInfo.isLowPowerModeEnabled ? min(framesPerSecond, 15) : framesPerSecond)
         configuration.queueDepth = 3
         configuration.showsCursor = false
         configuration.pixelFormat = kCVPixelFormatType_32BGRA

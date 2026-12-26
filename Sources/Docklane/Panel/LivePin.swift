@@ -3,13 +3,15 @@ import DocklaneCore
 
 /// Live previews pinned on top of everything: a small always-on-top copy of a window (a video,
 /// a build log, a meeting) that follows it live. Drag to move, drag an edge to resize, click to
-/// switch to the window, × to unpin. It is away while its window is in use.
+/// switch to the window, × to unpin. It is away while its window is in use, and makes room for a window
+/// that a linked app works in.
 @MainActor
 final class LivePins {
     static let shared = LivePins()
 
     private var pins: [WindowNumber: LivePinPanel] = [:]
     static let maximum = 4
+    private var isWatching = false
 
     private init() {}
 
@@ -26,6 +28,26 @@ final class LivePins {
         }
         pins[window.id] = pin
         pin.applyVisibility()
+        makeRoom()
+    }
+
+    /// Gnomon must reach what it clicks. Pins go back when the work is done.
+    private func makeRoom() {
+        guard !pins.isEmpty else { return }
+        let work: [CGRect]
+        if isWatching {
+            work = GnomonLink.shared.workFrames()
+        } else {
+            isWatching = true
+            work = withObservationTracking { GnomonLink.shared.workFrames() } onChange: { [weak self] in
+                Task { @MainActor in
+                    self?.isWatching = false
+                    self?.makeRoom()
+                }
+            }
+        }
+        let panels = NSApp.windows.filter { $0 is DockPanel && $0.isVisible }.map(\.frame)
+        for (id, pin) in pins { pin.makeRoom(for: work, beside: panels + pins.filter { $0.key != id }.map(\.value.frame)) }
     }
 
     /// Drops pins whose window is gone.
@@ -45,8 +67,14 @@ final class LivePinPanel: NSPanel {
     private var dragStart: NSPoint?
     private var press: PressGesture?
     private var isClosed = false
-    /// Its window is in use, so the copy is not needed. Nil until it was shown or hidden once.
+    /// Its window is in use, so the copy is not needed.
+    private var isInUse = false
+    /// It lies over a window that must stay free, and there is no other place.
+    private var isInTheWay = false
+    /// Nil until it was shown or hidden once.
     private var isAway: Bool?
+    /// Where the user has it, while it makes room.
+    private var home: CGPoint?
 
     private static let width: CGFloat = 320
     private static let margin: CGFloat = 16
@@ -109,28 +137,61 @@ final class LivePinPanel: NSPanel {
         if !inLiveResize { picture?.resize(to: pixels) }
     }
 
-    /// Nothing is captured for it while it is away.
+    func makeRoom(for work: [CGRect], beside others: [CGRect]) {
+        guard !isClosed, dragStart == nil else { return }
+        let own = CGRect(origin: home ?? frame.origin, size: frame.size)
+        let isFree = { (place: CGRect) in !work.contains { $0.intersects(place) } }
+        isInTheWay = false
+        if isFree(own) {
+            move(to: own.origin)
+            home = nil
+        } else if !isFree(frame) {
+            let area = (screen ?? NSScreen.main)?.visibleFrame ?? .zero
+            if let place = PinRoom.place(for: own, avoiding: work + others, in: area) {
+                home = own.origin
+                move(to: place)
+            } else {
+                isInTheWay = true
+            }
+        }
+        show()
+    }
+
+    private func move(to origin: CGPoint) {
+        guard origin != frame.origin else { return }
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? 0 : 0.22
+            animator().setFrame(CGRect(origin: origin, size: frame.size), display: true)
+        }
+    }
+
     func applyVisibility() {
         guard !isClosed else { return }
         let id = window.id
-        let isInUse = withObservationTracking {
+        isInUse = withObservationTracking {
             let engine = WindowEngine.shared
             // The window in use stays the same on a desktop where it does not show.
             return engine.focusedWindow == id && engine.windows.first { $0.id == id }?.isOnScreen == true
         } onChange: { [weak self] in
             Task { @MainActor in self?.applyVisibility() }
         }
-        guard isInUse != isAway else { return }
-        isAway = isInUse
-        if isInUse { picture?.stop() } else { picture?.start() }
-        ignoresMouseEvents = isInUse
-        if !isInUse && !isVisible {
+        show()
+    }
+
+    /// Nothing is captured for it while it is away.
+    private func show() {
+        let goes = isInUse || isInTheWay
+        guard goes != isAway else { return }
+        isAway = goes
+        if goes { picture?.stop() } else { picture?.start() }
+        ignoresMouseEvents = goes
+        if !goes && !isVisible {
             alphaValue = 0
             orderFrontRegardless()
         }
         NSAnimationContext.runAnimationGroup { context in
             context.duration = 0.18
-            animator().alphaValue = isInUse ? 0 : 1
+            animator().alphaValue = goes ? 0 : 1
         } completionHandler: { [weak self] in
             MainActor.assumeIsolated { if let self, self.isAway == true { self.orderOut(nil) } }
         }
@@ -152,6 +213,7 @@ final class LivePinPanel: NSPanel {
         let now = NSEvent.mouseLocation
         setFrameOrigin(CGPoint(x: frame.minX + now.x - start.x, y: frame.minY + now.y - start.y))
         dragStart = now
+        home = nil
         press?.dragged(to: now)
     }
 

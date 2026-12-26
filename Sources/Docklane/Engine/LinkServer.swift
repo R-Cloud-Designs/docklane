@@ -49,6 +49,25 @@ final class GnomonLink {
         return mark.flatMap { read.contains($0) ? nil : $0 }
     }
 
+    /// Which windows of browsers are private. Asked only while they show: on another desktop the question
+    /// is slow, and a window never changes from one to the other.
+    @ObservationIgnored private var privacy: [WindowNumber: Bool] = [:]
+
+    private func learnPrivacy() {
+        let browsers = WindowEngine.shared.windows.filter { BrowserPrivacy.isBrowser($0.appName) }
+        privacy = privacy.filter { known in browsers.contains { $0.id == known.key } }
+        for window in browsers where window.isOnScreen {
+            let title = AccessibilityInspector.element(for: window.id, pid: window.pid).flatMap { AccessibilityInspector.string($0, kAXTitleAttribute) }
+            if let isPrivate = BrowserPrivacy.isPrivate(voiceOverTitle: title) { privacy[window.id] = isPrivate }
+        }
+    }
+
+    /// Where a linked app is at work on the screen now.
+    func workFrames() -> [CGRect] {
+        WindowEngine.shared.windows.filter { $0.isOnScreen && mark(for: [$0], badgeCarriers: [])?.state == .working }
+            .map(WindowActions.cocoaFrame(of:))
+    }
+
     private var openWindows: Set<WindowNumber> { Set(WindowEngine.shared.windows.map(\.id)) }
 
     /// Stand-ins for apps that call but own none of `windows` (Gnomon lives in the menu bar), so what
@@ -103,7 +122,9 @@ final class GnomonLink {
         switch request {
         case .windows:
             engine.refresh()
-            return .windows(engine.windowsByRecency(), spaces: engine.spaces, focused: engine.focusedWindow)
+            learnPrivacy()
+            return .windows(engine.windowsByRecency(), spaces: engine.spaces, focused: engine.focusedWindow, isPrivate: privacy,
+                            blurred: AppSettings.shared.privateApps)
         case .focus(let id):
             return await focus(id)
         case .marks(let new, let skipped):

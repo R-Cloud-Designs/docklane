@@ -132,6 +132,22 @@ final class LinkTests: XCTestCase {
         XCTAssertEqual(kept.mark(for: [window(1, "a")], badgeCarriers: [1])?.state, .needs, "the app's own tile shows it")
     }
 
+    func testOnlyWorkCanBePaused() {
+        let all = marks(#"[{"id":1,"state":"working","paused":true},{"id":2,"state":"working","paused":"yes"},{"id":3,"state":"working"},{"id":4,"state":"needs","paused":true}]"#)
+        XCTAssertEqual(all.map(\.isPaused), [true, false, false, false])
+    }
+
+    func testPrivateBrowserWindowsAreNamedAsFarAsKnown() throws {
+        XCTAssertEqual(["Google Chrome", "Safari", "Zen Browser", "Notes", "Search", "Marchrome"].map(BrowserPrivacy.isBrowser),
+                       [true, true, true, false, false, false])
+        XCTAssertEqual(["Puzzles - Google Chrome (Incognito)", "Puzzels - Chrome (Privé)", "Puzzles - Google Chrome", "", nil]
+            .map(BrowserPrivacy.isPrivate(voiceOverTitle:)), [true, true, false, nil, nil])
+        let line = LinkReply.windows([window(1), window(2), window(3)], spaces: [], focused: nil, isPrivate: [1: true, 2: false], blurred: ["com.example.bank"]).line
+        let reply = try XCTUnwrap(JSONSerialization.jsonObject(with: line) as? [String: Any])
+        XCTAssertEqual((reply["windows"] as? [[String: Any]])?.map { $0["private"] as? Bool }, [true, false, nil])
+        XCTAssertEqual(reply["blurred"] as? [String], ["com.example.bank"])
+    }
+
     func testAMarkOfAWindowThatIsGoneIsAboutItsApp() {
         var all = LinkMarks()
         all.set(marks(#"[{"id":1,"bundle":"notes","state":"working","key":"q","choices":["Stop"]},{"id":9,"state":"needs"}]"#), client: 1)
