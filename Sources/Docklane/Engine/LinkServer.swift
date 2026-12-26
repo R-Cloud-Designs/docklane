@@ -74,7 +74,7 @@ final class GnomonLink {
 
     /// Where a linked app is at work on the screen now.
     func workFrames() -> [CGRect] {
-        WindowEngine.shared.windows.filter { $0.isOnScreen && mark(for: [$0], badgeCarriers: [])?.state == .working }
+        WindowEngine.shared.windows.filter { $0.isOnScreen && mark(for: [$0], badgeCarriers: [])?.isTask == true }
             .map(WindowActions.cocoaFrame(of:))
     }
 

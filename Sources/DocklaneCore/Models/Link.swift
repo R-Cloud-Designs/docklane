@@ -84,6 +84,13 @@ public struct LinkMark: Decodable, Equatable, Sendable {
     /// Whether its tile calls the user.
     public var calls: Bool { (state == .needs || state == .done) && !isQuiet }
 
+    /// Whether a task goes on there, also while it waits for an answer that is given elsewhere.
+    public var isTask: Bool { state == .working || isQuiet }
+
+    /// Whether its window must stay where it is: the other app clicks in it, and the user can stop that, on the
+    /// tile or in the other app.
+    public var holdsWindow: Bool { isQuiet || state == .working && question != nil }
+
     private enum CodingKeys: CodingKey { case id, bundle, state, line, progress, endsMs, key, choices, quiet, paused }
 
     public init(from decoder: Decoder) throws {

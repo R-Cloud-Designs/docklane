@@ -126,6 +126,21 @@ final class LinkTests: XCTestCase {
         let all = marks(#"[{"bundle":"a","state":"needs","quiet":true,"key":"q","choices":["Yes"]},{"bundle":"b","state":"needs"},{"bundle":"c","state":"needs","quiet":false},{"bundle":"d","state":"needs","quiet":"yes"},{"bundle":"e","state":"done","quiet":true},{"bundle":"f","state":"working","quiet":true,"key":"s","choices":["Stop"]},{"bundle":"g","state":"working"}]"#)
         XCTAssertEqual(all.map(\.calls), [false, true, true, true, true, false, false], "only a question can be quiet")
         XCTAssertEqual(all[0].question?.choices, ["Yes"], "it can still be answered here")
+        XCTAssertEqual(all.map(\.isTask), [true, false, false, false, false, true, true], "a pin stays aside while the task waits for its answer")
+        XCTAssertEqual(all.map(\.holdsWindow), [true, false, false, false, false, true, false], "pointing at the tile then moves no window")
+
+        // As Sundial sends it: the task works, asks on its own card, and works again.
+        var task = LinkMarks()
+        let steps = [#"[{"id":7,"bundle":"web","state":"working","key":"t","choices":["Stop"]}]"#,
+                     #"[{"bundle":"gnomon","state":"needs","quiet":true,"key":"q","choices":["Yes"]},{"id":7,"bundle":"web","state":"needs","quiet":true}]"#,
+                     #"[{"id":7,"bundle":"web","state":"working","key":"t","choices":["Stop"]}]"#, #"[{"bundle":"web","state":"watched"}]"#]
+        let seen = steps.map { step -> Bool in
+            task.set(marks(step), client: 1)
+            let mark = task.mark(for: [window(7, "web")], badgeCarriers: [], open: [7])
+            XCTAssertEqual(mark?.isTask, mark?.holdsWindow)
+            return mark?.isTask == true
+        }
+        XCTAssertEqual(seen, [true, true, true, false])
         var kept = LinkMarks()
         kept.set(all, client: 1)
         XCTAssertEqual(kept.callingApps(), ["b", "c", "d", "e", "f"], "no tile of its own, but a Stop keeps one")
