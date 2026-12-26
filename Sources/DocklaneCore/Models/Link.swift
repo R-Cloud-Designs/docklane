@@ -46,7 +46,8 @@ public enum LinkRequest: Equatable, Sendable {
 
 /// What a linked app says about a window, or about an app.
 public struct LinkMark: Decodable, Equatable, Sendable {
-    public enum State: String, Decodable, Sendable { case working, needs, done }
+    /// `watched`: the other app knows what goes on there, and there is nothing to tell. Shows nothing.
+    public enum State: String, Decodable, Sendable { case working, needs, done, watched }
 
     /// What the user can answer on the tile. `key` tells the other app which question it was.
     public struct Question: Equatable, Sendable {
@@ -81,7 +82,7 @@ public struct LinkMark: Decodable, Equatable, Sendable {
     public let isPaused: Bool
 
     /// Whether its tile calls the user.
-    public var calls: Bool { state != .working && !isQuiet }
+    public var calls: Bool { (state == .needs || state == .done) && !isQuiet }
 
     private enum CodingKeys: CodingKey { case id, bundle, state, line, progress, endsMs, key, choices, quiet, paused }
 
@@ -122,6 +123,14 @@ public struct LinkMarks: Equatable, Sendable {
         Set(byClient.values.joined().filter { mark in
             !Self.isAboutWindow(mark, open) && (mark.calls || mark.state == .working && mark.question != nil)
         }.compactMap(\.bundle))
+    }
+
+    /// Whether a linked app says itself when there is news of `window`, so nobody has to guess: a mark of the
+    /// window, or, with `orApp`, one that watches its whole app.
+    public func knows(_ window: DockWindow, orApp: Bool, open: Set<WindowNumber>? = nil) -> Bool {
+        byClient.values.joined().contains { mark in
+            Self.isAboutWindow(mark, open) ? mark.id == window.id : orApp && mark.state == .watched && mark.bundle == window.bundleID
+        }
     }
 
     private static func isAboutWindow(_ mark: LinkMark, _ open: Set<WindowNumber>?) -> Bool {

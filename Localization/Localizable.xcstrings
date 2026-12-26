@@ -3006,6 +3006,48 @@
         }
       }
     },
+    "Went quiet": {
+      "localizations": {
+        "ar": { "stringUnit": { "state": "translated", "value": "توقف النشاط" } },
+        "bn": { "stringUnit": { "state": "translated", "value": "থেমে গেছে" } },
+        "es": { "stringUnit": { "state": "translated", "value": "Sin actividad" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Plus d’activité" } },
+        "hi": { "stringUnit": { "state": "translated", "value": "गतिविधि रुकी" } },
+        "id": { "stringUnit": { "state": "translated", "value": "Berhenti beraktivitas" } },
+        "pt": { "stringUnit": { "state": "translated", "value": "Sem atividade" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "Активность прекратилась" } },
+        "tr": { "stringUnit": { "state": "translated", "value": "Hareket durdu" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "已静止" } }
+      }
+    },
+    "Highlight This App": {
+      "localizations": {
+        "ar": { "stringUnit": { "state": "translated", "value": "تمييز هذا التطبيق" } },
+        "bn": { "stringUnit": { "state": "translated", "value": "এই অ্যাপ হাইলাইট করুন" } },
+        "es": { "stringUnit": { "state": "translated", "value": "Resaltar esta app" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Mettre cette app en évidence" } },
+        "hi": { "stringUnit": { "state": "translated", "value": "इस ऐप को हाइलाइट करें" } },
+        "id": { "stringUnit": { "state": "translated", "value": "Sorot App Ini" } },
+        "pt": { "stringUnit": { "state": "translated", "value": "Destacar este app" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "Выделять это приложение" } },
+        "tr": { "stringUnit": { "state": "translated", "value": "Bu uygulamayı vurgula" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "突出显示此应用" } }
+      }
+    },
+    "Stop Highlighting This App": {
+      "localizations": {
+        "ar": { "stringUnit": { "state": "translated", "value": "إيقاف تمييز هذا التطبيق" } },
+        "bn": { "stringUnit": { "state": "translated", "value": "এই অ্যাপ হাইলাইট করা বন্ধ করুন" } },
+        "es": { "stringUnit": { "state": "translated", "value": "Dejar de resaltar esta app" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Ne plus mettre cette app en évidence" } },
+        "hi": { "stringUnit": { "state": "translated", "value": "इस ऐप को हाइलाइट करना बंद करें" } },
+        "id": { "stringUnit": { "state": "translated", "value": "Berhenti Menyorot App Ini" } },
+        "pt": { "stringUnit": { "state": "translated", "value": "Parar de destacar este app" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "Не выделять это приложение" } },
+        "tr": { "stringUnit": { "state": "translated", "value": "Bu uygulamayı vurgulamayı bırak" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "停止突出显示此应用" } }
+      }
+    },
     "Done": {
       "localizations": {
         "ar": { "stringUnit": { "state": "translated", "value": "تم" } },

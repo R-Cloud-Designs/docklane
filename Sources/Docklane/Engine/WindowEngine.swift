@@ -29,8 +29,14 @@ final class WindowEngine {
     /// Apps and windows with news the user has not opened yet.
     private(set) var calls = Attention.Calls()
     @ObservationIgnored private var attention = Attention() {
-        didSet { if attention.calls != calls { calls = attention.calls } }
+        didSet {
+            guard attention.calls != calls else { return }
+            let previous = calls
+            calls = attention.calls
+            logCalls(since: previous)
+        }
     }
+    @ObservationIgnored private var callDates: [WindowNumber: Date] = [:]
     /// Windows the user follows.
     private(set) var follows: [WindowNumber: Follow] = [:]
     @ObservationIgnored private var following = Following() {
@@ -261,17 +267,38 @@ final class WindowEngine {
         if follows[window.id] == nil { following.follow(window.id, at: Date()) } else { following.stop(window.id) }
     }
 
-    /// `carriesBadge`: whether this tile shows its app's badge.
-    func isCalling(_ window: DockWindow, carriesBadge: Bool) -> Bool {
-        guard !isInCall else { return false }
-        let mark = GnomonLink.shared.mark(for: [window], badgeCarriers: carriesBadge ? [window.id] : [])
-        // Still, but it is known why: a silent step, or a question that is asked elsewhere.
-        let isKnown = mark.map { !$0.calls && $0.id == window.id } ?? false
-        let hasNews = mark.map { $0.calls && GnomonLink.shared.answered($0) == nil } ?? false
-        // The user asked for this one, whatever the setting says about the others.
-        if let follow = follows[window.id], hasNews || (follow.quietSince != nil && !isKnown) { return true }
-        guard AppSettings.shared.callForAttention else { return false }
-        return hasNews || (calls.windows.contains(window.id) && !isKnown) || (carriesBadge && calls.apps.contains(window.bundleID))
+    /// Why the tile of `window` calls; nil when it does not. `carriesBadge`: whether this tile shows its app's badge.
+    func call(of window: DockWindow, carriesBadge: Bool) -> CallReason? {
+        guard !isInCall else { return nil }
+        let link = GnomonLink.shared, settings = AppSettings.shared
+        let news = link.mark(for: [window], badgeCarriers: carriesBadge ? [window.id] : []).flatMap { mark -> CallReason? in
+            guard mark.calls, link.answered(mark) == nil, !link.hasSeen(mark) else { return nil }
+            return mark.state == .needs ? .needs : .done
+        }
+        // The user asked for this one, whatever the settings say about the others.
+        if let follow = follows[window.id] {
+            if let news { return news }
+            if follow.quietSince != nil && !link.knows(window, orApp: false) { return .quiet }
+        }
+        guard settings.callForAttention, !settings.isSilent(window.bundleID) else { return nil }
+        if let news { return news }
+        if calls.windows.contains(window.id) && !link.knows(window, orApp: true) { return .quiet }
+        return carriesBadge && calls.apps.contains(window.bundleID) ? .unread : nil
+    }
+
+    /// So it can be counted how many calls were false: taken back, or silenced because a linked app knows better.
+    private func logCalls(since previous: Attention.Calls) {
+        if !calls.apps.subtracting(previous.apps).isEmpty { callLog.notice("call: unread") }
+        for id in calls.windows.subtracting(previous.windows) {
+            callDates[id] = Date()
+            let isSilenced = windows.first { $0.id == id }.map { GnomonLink.shared.knows($0, orApp: true) || AppSettings.shared.isSilent($0.bundleID) } ?? false
+            callLog.notice("call: went quiet\(isSilenced ? ", silenced" : "", privacy: .public)")
+        }
+        for id in previous.windows.subtracting(calls.windows) {
+            let seconds = Int(-(callDates.removeValue(forKey: id)?.timeIntervalSinceNow ?? 0))
+            let end = id == focusedWindow ? "opened" : windows.contains { $0.id == id } ? "taken back, it works again" : "closed"
+            callLog.notice("went quiet: \(end, privacy: .public) after \(seconds, privacy: .public) s")
+        }
     }
 
     /// Windows a panel on `screenFrame` shows. With several displays each panel shows the

@@ -106,7 +106,7 @@ struct DockView: View {
             // First, where a full panel still shows them.
             ForEach(callers) { app in
                 WindowTile(window: app, image: nil, customLabel: nil, isFocused: false,
-                           isCalling: engine.isCalling(app, carriesBadge: true), badge: engine.badges[app.bundleID],
+                           call: engine.call(of: app, carriesBadge: true), badge: engine.badges[app.bundleID],
                            mark: GnomonLink.shared.mark(for: [app], badgeCarriers: [app.id]),
                            metrics: metrics, edge: edge, usableFrame: usable)
                     .transition(.scale(scale: 0.85).combined(with: .opacity))
@@ -169,7 +169,7 @@ struct DockView: View {
             customLabel: engine.label(for: window),
             isFocused: engine.focusedWindow == window.id,
             isKeyboardSelected: PanelController.shared.navigationSelection == window.id,
-            isCalling: engine.isCalling(window, carriesBadge: badge),
+            call: engine.call(of: window, carriesBadge: badge),
             badge: badge ? engine.badges[window.bundleID] : nil,
             isPlayingAudio: badge && engine.isPlayingAudio(window),
             isBusy: engine.busyWindows.contains(window.id),
@@ -186,12 +186,13 @@ struct DockView: View {
                            edge: PanelEdge, order: [WindowNumber], usable: CGRect) -> some View {
         let window = engine.lastUsed(of: stack.windows)
         let follows = isOpen ? [] : stack.windows.compactMap { engine.follows[$0.id] }
+        let calls = isOpen ? [] : stack.windows.compactMap { engine.call(of: $0, carriesBadge: carriers.contains($0.id)) }
         return draggable(WindowTile(
             window: window,
             image: engine.tilePicture(of: window.id),
             customLabel: engine.label(for: window),
             isFocused: !isOpen && stack.windows.contains { $0.id == engine.focusedWindow },
-            isCalling: !isOpen && stack.windows.contains { engine.isCalling($0, carriesBadge: carriers.contains($0.id)) },
+            call: CallReason.allCases.first(where: calls.contains),
             badge: isOpen ? nil : engine.badges[window.bundleID],
             isPlayingAudio: !isOpen && engine.isPlayingAudio(window),
             isBusy: !isOpen && stack.windows.contains { engine.busyWindows.contains($0.id) },

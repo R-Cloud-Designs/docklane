@@ -13,6 +13,8 @@
 {"from":"sundial","when":"a risky step: the yes is given in Gnomon","line":{"op":"marks","marks":[{"bundle":"dev.sundial-rust.gnomon","state":"needs","line":"Send the message?","key":"r-1","choices":["Open"]}]},"answer":{"ok":true}}
 {"from":"sundial","when":"after a click on Open: still a question, so a new key","line":{"op":"marks","marks":[{"bundle":"dev.sundial-rust.gnomon","state":"needs","line":"Send the message?","key":"r-2","choices":["Open"]}]},"answer":{"ok":true}}
 {"from":"sundial","when":"a task ended","line":{"op":"marks","marks":[{"bundle":"dev.openskydive.app","state":"done","line":"Task ended"}]},"answer":{"ok":true}}
+{"from":"sundial","when":"it knows the chats in this window and there is nothing to tell: nothing shows, and the picture of the window does not call","line":{"op":"marks","marks":[{"id":12,"bundle":"com.example.notes","state":"watched"}]},"answer":{"ok":true}}
+{"from":"sundial","when":"it knows all chats of an app, not their windows: no picture of that app calls; what a chat needs stands beside it","line":{"op":"marks","marks":[{"bundle":"com.example.chats","state":"watched"},{"bundle":"com.example.chats","state":"needs","line":"Needs your OK"}]},"answer":{"ok":true}}
 {"from":"sundial","when":"nothing goes on","line":{"op":"marks","marks":[]},"answer":{"ok":true}}
 {"from":"docklane","when":"the owner clicked a choice","line":{"event":"answer","key":"q-1","choice":1,"text":"No"}}
 {"from":"docklane","when":"the owner follows a window","line":{"event":"follow","on":true,"window":{"id":12,"pid":501,"app":"Notes","bundle":"com.example.notes","title":"Puzzle ideas","desktop":2,"fullScreen":false,"current":true,"minimized":false,"focused":true}}}

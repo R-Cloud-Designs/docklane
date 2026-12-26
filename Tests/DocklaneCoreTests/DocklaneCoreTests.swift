@@ -469,10 +469,32 @@ final class AttentionTests: XCTestCase {
     }
 
     func testBusyWindowCallsOnceItComesToRest() {
-        XCTAssertEqual(run(busy: 20, still: 5).calls.windows, [], "a short pause is not the end")
-        XCTAssertEqual(run(busy: 20, still: 9).calls.windows, [1])
-        XCTAssertEqual(run(busy: 5, still: 20).calls.windows, [], "too short to matter")
-        XCTAssertEqual(run(busy: 20, still: 9, ignored: true).calls.windows, [], "in use or playing")
+        XCTAssertEqual(run(busy: 20, still: 29).calls.windows, [], "an assistant that thinks is not at the end")
+        XCTAssertEqual(run(busy: 20, still: 30).calls.windows, [1])
+        XCTAssertEqual(run(busy: 5, still: 60).calls.windows, [], "too short to matter")
+        XCTAssertEqual(run(busy: 20, still: 60, ignored: true).calls.windows, [], "in use or playing")
+    }
+
+    func testWorkThatGoesOnTakesTheCallBackAndTheNextOneWaits() {
+        func at(_ second: Int) -> Date { start.addingTimeInterval(Double(second)) }
+        var attention = run(busy: 20, still: 30)
+        attention.captured(1, changed: true, ignored: false, at: at(60))
+        XCTAssertEqual(attention.calls.windows, [1], "one change is no work")
+        for second in 61...80 { attention.captured(1, changed: true, ignored: false, at: at(second)) }
+        XCTAssertEqual(attention.calls.windows, [], "it was a false one")
+        // It called at 50, so not before 650, however often it rests until then.
+        for second in 81...649 { attention.captured(1, changed: false, ignored: false, at: at(second)) }
+        XCTAssertEqual(attention.calls.windows, [])
+        attention.captured(1, changed: false, ignored: false, at: at(650))
+        XCTAssertEqual(attention.calls.windows, [1], "late, not lost")
+    }
+
+    func testAClockIsNoWork() {
+        var attention = Attention()
+        for second in 0...300 {
+            attention.captured(1, changed: second % 20 == 0 && second < 200, ignored: false, at: start.addingTimeInterval(Double(second)))
+        }
+        XCTAssertEqual(attention.calls.windows, [])
     }
 
     private func placed(_ id: WindowNumber, _ bounds: CGRect, isOnScreen: Bool = true) -> DockWindow {
@@ -499,15 +521,15 @@ final class AttentionTests: XCTestCase {
         XCTAssertEqual(attention.calls.windows, [], "it only stopped drawing")
         for second in 41...60 { attention.captured(1, changed: true, ignored: false, at: start.addingTimeInterval(Double(second))) }
         attention.arranged([cover, window])
-        attention.captured(1, changed: false, ignored: false, at: start.addingTimeInterval(70))
+        attention.captured(1, changed: false, ignored: false, at: start.addingTimeInterval(90))
         XCTAssertEqual(attention.calls.windows, [1], "kept drawing behind the other window")
     }
 
     func testOpeningOrClosingEndsTheCall() {
-        var opened = run(busy: 20, still: 9)
+        var opened = run(busy: 20, still: 30)
         opened.opened(1, app: "a")
         XCTAssertEqual(opened.calls, Attention.Calls())
-        var closed = run(busy: 20, still: 9)
+        var closed = run(busy: 20, still: 30)
         closed.closed(1)
         XCTAssertEqual(closed.calls, Attention.Calls())
     }

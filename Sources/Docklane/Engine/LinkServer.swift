@@ -4,6 +4,8 @@ import Observation
 import os
 
 let linkLog = Logger(subsystem: "io.github.mertdurukan.docklane", category: "link")
+/// Why tiles call, and what came of it. Never which window or app.
+let callLog = Logger(subsystem: "io.github.mertdurukan.docklane", category: "calls")
 
 /// Connects the link (see `LinkRequest`) to the window list. Off unless the user default
 /// `gnomonLink` is set; read once, at start.
@@ -15,12 +17,15 @@ final class GnomonLink {
     private var marks = LinkMarks() {
         didSet {
             read.removeAll { !marks.contains($0) }
+            seen.removeAll { !marks.contains($0) }
             answers.removeAll { !marks.asks($0.key, client: $0.client) }
-            if let focused = WindowEngine.shared.focusedWindow { opened(focused) }
+            if let focused = WindowEngine.shared.focusedWindow { opened(focused, isNew: false) }
         }
     }
     /// "Done" marks of windows the user opened since: they have nothing more to say.
     private var read: [LinkMark] = []
+    /// "Needs" marks of windows the user opened since: they stay to be read, and call no more.
+    private var seen: [LinkMark] = []
     /// What the user answered, for as long as the question is asked.
     private var answers: [(client: Int, key: String, choice: Int)] = []
     @ObservationIgnored private lazy var server = LinkServer { [unowned self] in
@@ -48,6 +53,11 @@ final class GnomonLink {
         let mark = marks.mark(for: windows, badgeCarriers: badgeCarriers, open: openWindows)
         return mark.flatMap { read.contains($0) ? nil : $0 }
     }
+
+    func hasSeen(_ mark: LinkMark) -> Bool { seen.contains(mark) }
+
+    /// See `LinkMarks.knows`.
+    func knows(_ window: DockWindow, orApp: Bool) -> Bool { marks.knows(window, orApp: orApp, open: openWindows) }
 
     /// Which windows of browsers are private. Asked only while they show: on another desktop the question
     /// is slow, and a window never changes from one to the other.
@@ -83,7 +93,8 @@ final class GnomonLink {
 
     /// The user opened the app itself: what is done has nothing more to say.
     func openedApp(_ mark: LinkMark?) {
-        if let mark, mark.state == .done { read.append(mark) }
+        guard let mark else { return }
+        if mark.state == .done { read.append(mark) } else if mark.state == .needs { seen.append(mark) }
     }
 
     /// The choice the user made for the question of `mark`; nil while it is open.
@@ -101,11 +112,17 @@ final class GnomonLink {
         server.tell(client, .answer(key: question.key, choice: choice, text: question.choices[choice]))
     }
 
-    /// The user looks at `window`: what is done there needs no call, and no follow, any more.
-    func opened(_ window: WindowNumber) {
+    /// The user looks at `window`: what is done there needs no call, and no follow, any more. `isNew`: they
+    /// came to it just now, so they saw also what it asks. What it asks later may be missed.
+    func opened(_ window: WindowNumber, isNew: Bool = true) {
         let engine = WindowEngine.shared
         guard let window = engine.windows.first(where: { $0.id == window }),
-              let mark = mark(for: [window], badgeCarriers: [window.id]), mark.state == .done else { return }
+              let mark = mark(for: [window], badgeCarriers: [window.id]), mark.calls else { return }
+        if isNew { callLog.notice("opened: \(mark.state.rawValue, privacy: .public)") }
+        guard mark.state == .done else {
+            if isNew && !seen.contains(mark) { seen.append(mark) }
+            return
+        }
         read.append(mark)
         if engine.follows[window.id] != nil { engine.toggleFollow(window) }
     }

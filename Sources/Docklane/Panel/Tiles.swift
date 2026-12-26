@@ -21,7 +21,7 @@ struct WindowTile: View {
     let isFocused: Bool
     var isKeyboardSelected = false
     /// Has news: a light runs around it, then an orange line stays, until the window is opened.
-    var isCalling = false
+    var call: CallReason?
     let badge: String?
     var isPlayingAudio = false
     /// Its picture keeps changing (a build, an assistant at work).
@@ -43,6 +43,7 @@ struct WindowTile: View {
     private var appIcon: NSImage? { AppIcons.icon(for: window.pid) }
     private var windowTitle: String { customLabel ?? window.displayTitle }
     private var title: String { group == nil ? windowTitle : window.appName }
+    private var isCalling: Bool { call != nil }
     private var isFolded: Bool { window.isMinimized || window.isAppWithoutWindows || group?.isOpen == true }
     private var isPrivate: Bool { settings.isPrivate(window.bundleID) }
     /// The words of a mark are hidden like the picture. Without them nobody can answer a question; a Stop
@@ -118,8 +119,7 @@ struct WindowTile: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(group.map { Text(verbatim: "\(window.appName), \(String(localized: "\($0.count) windows"))") }
                 ?? Text(verbatim: window.title.isEmpty ? window.appName : "\(window.appName), \(title)"))
-            .accessibilityValue(status(.wide).map { Text(verbatim: $0) } ?? (isCalling ? Text("Needs attention")
-                : window.isMinimized ? Text("Minimized") : (isFocused ? Text("Active") : Text(verbatim: ""))))
+            .accessibilityValue(status(.wide).map { Text(verbatim: $0) } ?? (window.isMinimized ? Text("Minimized") : (isFocused ? Text("Active") : Text(verbatim: ""))))
             .accessibilityAddTraits(.isButton)
             .accessibilityAction(.default) { if let group, !group.isOpen { group.open() } else { activate() } }
             .accessibilityActions {
@@ -187,7 +187,7 @@ struct WindowTile: View {
             }
             VStack(alignment: .leading, spacing: 1) {
                 // A large tile has one line; its picture and icon tell which window it is.
-                Text(verbatim: metrics.isSmall || question != nil ? title : line ?? title)
+                Text(verbatim: metrics.isSmall || question != nil ? title : line ?? (call == .unread ? nil : callText) ?? title)
                     .font(.system(size: metrics.fontSize, weight: .semibold))
                     .foregroundStyle(ink)
                     .lineLimit(1)
@@ -233,8 +233,8 @@ struct WindowTile: View {
                     .background(Capsule().fill(ink.opacity(0.14)))
             }
             // Not by colour alone.
-            if isCalling && badge == nil {
-                Image(systemName: "bell.fill").font(.system(size: 12, weight: .bold)).foregroundStyle(ink)
+            if let call, badge == nil {
+                Image(systemName: call == .done ? "checkmark.circle.fill" : call == .quiet ? "pause.circle.fill" : "bell.fill").font(.system(size: 12, weight: .bold)).foregroundStyle(ink)
             }
         }
         .padding(.horizontal, 8)
@@ -245,10 +245,11 @@ struct WindowTile: View {
 
     /// What a linked app knows comes before what the pictures tell.
     private func status(_ width: Duration.UnitsFormatStyle.UnitWidth) -> String? {
-        guard let mark else { return followText(width) }
+        guard let mark else { return followText(width) ?? callText }
         switch mark.state {
         case .needs: return line ?? String(localized: "Needs attention")
         case .done: return line ?? String(localized: "Done")
+        case .watched: return nil
         case .working where mark.isPaused: return String(localized: "Paused")
         case .working:
             let rest = Self.remaining(mark, width).map { String(localized: "About \($0) left") } ?? Self.percent(mark)
@@ -300,9 +301,20 @@ struct WindowTile: View {
             .formatted(.units(allowed: units, width: width, fractionalPart: .hide(rounded: rounded)))
     }
 
+    /// Why it calls.
+    private var callText: String? {
+        switch call {
+        case .needs: String(localized: "Needs attention")
+        case .done: String(localized: "Done")
+        case .quiet: String(localized: "Went quiet")
+        case .unread: badge.flatMap { Int($0) }.map { String(localized: "\($0) unread") } ?? String(localized: "Needs attention")
+        case nil: nil
+        }
+    }
+
     /// The most useful fact about the window, for small tiles.
     private var information: String? {
-        if isCalling { return String(localized: "Needs attention") }
+        if let callText { return callText }
         if window.isMinimized { return String(localized: "Minimized") }
         if let count = badge.flatMap({ Int($0) }) { return String(localized: "\(count) unread") }
         if isPlayingAudio { return String(localized: "Playing audio") }
@@ -381,6 +393,9 @@ struct WindowTile: View {
         }
         if !window.bundleID.isEmpty {
             Button(isPrivate ? "Stop Blurring This App" : "Blur This App's Previews") { settings.togglePrivate(window.bundleID) }
+            if settings.callForAttention {
+                Button(settings.isSilent(window.bundleID) ? "Highlight This App" : "Stop Highlighting This App") { settings.toggleSilent(window.bundleID) }
+            }
         }
         Divider()
         Button("Hide") { WindowActions.hideApp(pid: window.pid) }

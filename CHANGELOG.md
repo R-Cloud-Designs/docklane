@@ -19,8 +19,10 @@ All notable changes to Docklane are listed here. The format follows
   pointer leaves it; the keyboard stays with the app in use until you click. Minimized windows and
   windows on another desktop still show a picture. Can be turned off in Settings → Behavior
 - Tiles that call: an orange light runs around a tile, then a thin line stays, when its app gets something
-  unread or when a window that was busy for a while comes to rest, until you open it. Not during
-  calls; can be turned off in Settings → Appearance
+  unread or when a window that was busy for a while comes to rest, until you open it. The tile says why.
+  A linked app can say that it watches a window or an app: then its word counts and not the picture. A
+  call from the picture ends when the work goes on, and comes once in ten minutes at most. Not during
+  calls; can be turned off in Settings → Appearance, or for one app in the menu of its tile
 - Follow: choose it in the menu of a tile and a light travels along its edge while the window
   changes. When the window stays the same for 30 seconds its tile calls, and says how long it has
   been quiet; opening it then ends the follow

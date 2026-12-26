@@ -1,9 +1,13 @@
 import Foundation
 
+/// Why a tile calls, the loudest first.
+public enum CallReason: CaseIterable, Sendable { case needs, done, quiet, unread }
+
 /// Which tiles call for the user. Pure, unit tested.
 ///
 /// An app calls when its unread count goes up; a window calls when it kept changing for a while
-/// and then came to rest (a build that finished, an assistant that waits for an answer).
+/// and then came to rest (a build that finished, an assistant that waits for an answer). That one is a
+/// guess: it is taken back when the work goes on, and counts only where no linked app knows better.
 /// Opening it ends the call.
 public struct Attention: Sendable {
     public struct Calls: Equatable, Sendable {
@@ -14,11 +18,16 @@ public struct Attention: Sendable {
 
     /// Shorter activity is not worth a call.
     static let minimumActivity: TimeInterval = 15
-    /// No change for this long means the window came to rest.
-    static let rest: TimeInterval = 8
+    /// Changes further apart than this are no work yet: a clock.
+    static let pause: TimeInterval = 8
+    /// No change for this long means the window came to rest. An assistant that thinks is still for a while.
+    static let rest: TimeInterval = 30
+    /// A window calls once in this time; a later rest waits for its end.
+    static let again: TimeInterval = 600
 
     public private(set) var calls = Calls()
     private var activity: [WindowNumber: (start: Date, last: Date)] = [:]
+    private var called: [WindowNumber: Date] = [:]
     private var hidden: Set<WindowNumber> = []
 
     public init() {}
@@ -41,12 +50,22 @@ public struct Attention: Sendable {
         if ignored {
             activity[window] = nil
         } else if changed {
-            activity[window] = (activity[window]?.start ?? now, now)
+            var span = activity[window] ?? (now, now)
+            if now.timeIntervalSince(span.last) > Self.pause && !Self.isWork(span) { span.start = now }
+            span.last = now
+            activity[window] = span
+            if Self.isWork(span) { calls.windows.remove(window) }
         } else if let span = activity[window], now.timeIntervalSince(span.last) >= Self.rest {
+            if Self.isWork(span) {
+                if let last = called[window], now.timeIntervalSince(last) < Self.again { return }
+                called[window] = now
+                calls.windows.insert(window)
+            }
             activity[window] = nil
-            if span.last.timeIntervalSince(span.start) >= Self.minimumActivity { calls.windows.insert(window) }
         }
     }
+
+    private static func isWork(_ span: (start: Date, last: Date)) -> Bool { span.last.timeIntervalSince(span.start) >= minimumActivity }
 
     /// Chromium apps stop drawing once nothing of their window shows, which looks like coming to
     /// rest. A window that just went out of sight starts over: one that keeps drawing can still call.
@@ -93,5 +112,6 @@ public struct Attention: Sendable {
 
     public mutating func closed(_ window: WindowNumber) {
         opened(window, app: nil)
+        called[window] = nil
     }
 }

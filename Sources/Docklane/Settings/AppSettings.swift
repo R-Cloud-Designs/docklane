@@ -51,6 +51,8 @@ final class AppSettings {
     var showReturnCard: Bool { didSet { store(showReturnCard, "showReturnCard") } }
     /// Tiles with news stand out until the window is opened (see `Attention`).
     var callForAttention: Bool { didSet { store(callForAttention, "callForAttention") } }
+    /// Apps whose tiles never stand out, unless the user follows a window.
+    private(set) var silentApps: [String] { didSet { store(silentApps, "silentApps") } }
     /// Windows of one app share a tile in the panel.
     var groupWindows: Bool { didSet { store(groupWindows, "groupWindows") } }
     var showAudioIndicator: Bool { didSet { store(showAudioIndicator, "showAudioIndicator") } }
@@ -74,6 +76,12 @@ final class AppSettings {
         } else {
             privateApps.append(bundleID)
         }
+    }
+
+    func isSilent(_ bundleID: String) -> Bool { silentApps.contains(bundleID) }
+
+    func toggleSilent(_ bundleID: String) {
+        if isSilent(bundleID) { silentApps.removeAll { $0 == bundleID } } else { silentApps.append(bundleID) }
     }
 
     private let defaults = UserDefaults.standard
@@ -148,6 +156,7 @@ final class AppSettings {
         livePreviews = defaults.bool(forKey: "livePreviews")
         showReturnCard = defaults.bool(forKey: "showReturnCard")
         callForAttention = defaults.bool(forKey: "callForAttention")
+        silentApps = defaults.stringArray(forKey: "silentApps") ?? []
         groupWindows = defaults.bool(forKey: "groupWindows")
         showAudioIndicator = defaults.bool(forKey: "showAudioIndicator")
         panelCurrentDesktopOnly = defaults.bool(forKey: "panelCurrentDesktopOnly")

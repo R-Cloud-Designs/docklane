@@ -132,6 +132,24 @@ final class LinkTests: XCTestCase {
         XCTAssertEqual(kept.mark(for: [window(1, "a")], badgeCarriers: [1])?.state, .needs, "the app's own tile shows it")
     }
 
+    func testAWatchedWindowShowsNothingAndNeedsNoGuess() {
+        var all = LinkMarks()
+        all.set(marks(#"[{"id":1,"bundle":"term","state":"watched"},{"bundle":"chats","state":"watched"},{"bundle":"chats","state":"needs"},{"bundle":"mail","state":"needs"},{"id":7,"bundle":"notes","state":"done"}]"#), client: 1)
+        let open: Set<WindowNumber> = [1, 2, 3, 4, 5, 7]
+        XCTAssertNil(all.mark(for: [window(1, "term")], badgeCarriers: [1], open: open))
+        XCTAssertEqual(all.callingApps(open: open), ["chats", "mail"])
+        XCTAssertEqual(all.mark(for: [window(3, "chats")], badgeCarriers: [3], open: open)?.state, .needs, "the news is louder")
+
+        func knows(_ id: WindowNumber, _ bundle: String, orApp: Bool = true) -> Bool { all.knows(window(id, bundle), orApp: orApp, open: open) }
+        XCTAssertTrue(knows(1, "term"))
+        XCTAssertFalse(knows(2, "term"), "another window of a terminal can hold a build")
+        XCTAssertTrue(knows(3, "chats"))
+        XCTAssertTrue(knows(4, "chats"), "every window of an app that is watched")
+        XCTAssertFalse(knows(4, "chats", orApp: false), "the user follows this very window")
+        XCTAssertFalse(knows(5, "mail"), "only what is watched")
+        XCTAssertTrue(knows(7, "notes"), "a window with any mark")
+    }
+
     func testOnlyWorkCanBePaused() {
         let all = marks(#"[{"id":1,"state":"working","paused":true},{"id":2,"state":"working","paused":"yes"},{"id":3,"state":"working"},{"id":4,"state":"needs","paused":true}]"#)
         XCTAssertEqual(all.map(\.isPaused), [true, false, false, false])
