@@ -281,7 +281,8 @@ final class LinkServer {
 
     /// Until the client is gone, or another program than the one let in uses its connection.
     private nonisolated func serve(_ fd: Int32, client: Int, outlet: LinkOutlet) {
-        guard let peer = LinkPeer(of: fd), admits(peer) else { return refuse(fd, outlet) }
+        guard let peer = LinkPeer(of: fd) else { return refuse(fd, outlet) }
+        guard admits(peer) else { return refuse(fd, outlet, peer.refusal) }
         // What is here already may come from another program that has since turned into this one.
         guard !Self.isWaiting(fd) else { return refuse(fd, outlet, "wait for ready") }
         // Not `info`: macOS drops that after minutes.

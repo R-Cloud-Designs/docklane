@@ -20,6 +20,7 @@
 {"from":"docklane","when":"the owner follows a window","line":{"event":"follow","on":true,"window":{"id":12,"pid":501,"app":"Notes","bundle":"com.example.notes","title":"Puzzle ideas","desktop":2,"fullScreen":false,"current":true,"minimized":false,"focused":true}}}
 {"from":"docklane","when":"a request that this Docklane does not know; the connection goes on","line":{"ok":false,"error":"bad request"}}
 {"from":"docklane","when":"the program is not signed as agreed","line":{"ok":false,"error":"not allowed"}}
+{"from":"docklane","when":"the program has the right id and team, but not exactly Docklane's certificate; the connection ends","line":{"ok":false,"error":"other certificate"}}
 {"from":"docklane","when":"a line came before ready; the connection ends","line":{"ok":false,"error":"wait for ready"}}
 {"from":"docklane","when":"something waits behind a request, sent before its answer; the connection ends","line":{"ok":false,"error":"one at a time"}}
 {"from":"docklane","when":"a line that is not JSON with an op, or is too long; the connection ends","line":{"ok":false,"error":"no request"}}

@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import Security
 
@@ -34,15 +35,34 @@ struct LinkPeer: Equatable, Sendable {
     }
 
     /// False for everyone when this Docklane has no signer (a build without a certificate).
-    var isFriend: Bool { isFriend(of: Self.ownTeam) }
+    var isFriend: Bool { isFriend(of: Self.own) }
 
-    func isFriend(of team: String?) -> Bool {
-        guard let team else { return false }
-        return Self.friends.contains { fits(Self.rule(for: $0, team: team)) } && status.map(Self.isClosed) == true
+    func isFriend(of signer: Signer?) -> Bool {
+        guard let signer else { return false }
+        return Self.friends.contains { fits(Self.rule(for: $0, signer)) } && status.map(Self.isClosed) == true
+    }
+
+    /// Why a program that is no friend is refused, with nothing about our signer.
+    var refusal: String { refusal(of: Self.own) }
+
+    func refusal(of signer: Signer?) -> String {
+        let isFriendByName = signer.map { signer in Self.friends.contains { fits(Self.rule(for: $0, team: signer.team)) } } ?? false
+        return isFriendByName && !isFriend(of: signer) && status.map(Self.isClosed) == true ? "other certificate" : "not allowed"
+    }
+
+    /// A name in a certificate can be made a second time; the certificate itself cannot.
+    struct Signer: Sendable {
+        let team: String
+        /// SHA-1 of the certificate, the only kind the rules of macOS know.
+        let certificate: String
     }
 
     static func rule(for identifier: String, team: String) -> String {
         "anchor apple generic and identifier \"\(identifier)\" and certificate leaf[subject.OU] = \"\(team)\""
+    }
+
+    static func rule(for identifier: String, _ signer: Signer) -> String {
+        rule(for: identifier, team: signer.team) + " and certificate leaf = H\"\(signer.certificate)\""
     }
 
     /// Whether the program runs unchanged and is signed as `rule` says.
@@ -78,11 +98,22 @@ struct LinkPeer: Equatable, Sendable {
         return code
     }
 
-    private static let ownTeam: String? = {
+    /// Read from the signature of this app as it runs, so no certificate stands in the code.
+    private static let own: Signer? = {
         var own: SecCode?
-        guard SecCodeCopySelf([], &own) == errSecSuccess, let own else { return nil }
-        return information(of: own, SecCSFlags(rawValue: kSecCSSigningInformation))?[kSecCodeInfoTeamIdentifier] as? String
+        guard SecCodeCopySelf([], &own) == errSecSuccess, let own, SecCodeCheckValidity(own, [], nil) == errSecSuccess,
+              let team = information(of: own, SecCSFlags(rawValue: kSecCSSigningInformation))?[kSecCodeInfoTeamIdentifier] as? String,
+              let certificate = certificate(of: own) else { return nil }
+        return Signer(team: team, certificate: certificate)
     }()
+
+    /// Of the program at the other end.
+    var certificate: String? { code.flatMap(Self.certificate(of:)) }
+
+    private static func certificate(of code: SecCode) -> String? {
+        let chain = information(of: code, SecCSFlags(rawValue: kSecCSSigningInformation))?[kSecCodeInfoCertificates] as? [SecCertificate]
+        return chain?.first.map { Insecure.SHA1.hash(data: SecCertificateCopyData($0) as Data).map { String(format: "%02x", $0) }.joined() }
+    }
 
     private static func information(of code: SecCode, _ flags: SecCSFlags) -> [CFString: Any]? {
         var information: CFDictionary?

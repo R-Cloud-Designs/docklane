@@ -259,7 +259,7 @@ final class LinkLinesTests: XCTestCase {
     private static var sent: [NSDictionary] {
         let space = SpaceInfo(id: 11, isFullScreen: false, desktopNumber: 2, display: "a", isShown: true)
         let notes = window(12, "com.example.notes", app: "Notes", title: "Puzzle ideas", spaces: [11])
-        let errors = ["not focused", "gone", "bad request", "not allowed", "wait for ready", "no request", "one at a time"].map(LinkReply.error)
+        let errors = ["not focused", "gone", "bad request", "not allowed", "wait for ready", "no request", "one at a time", "other certificate"].map(LinkReply.error)
         let replies: [LinkReply] = [.ready, .ok, .skipped(1), .follows([], spaces: [], focused: nil), .windows([], spaces: [], focused: nil),
                                     .windows([notes], spaces: [space], focused: 12), .answer(key: "q-1", choice: 1, text: "No"),
                                     .follow(isOn: true, notes, spaces: [space], focused: 12)] + errors
@@ -552,17 +552,22 @@ extension LinkServerTests {
 }
 
 extension LinkServerTests {
-    /// By hand, with a signed client: LINK_HOME is its home folder, LINK_TEAM the team that signs. The client
+    /// By hand, with a signed client: LINK_HOME is its home folder, LINK_TEAM the team that signs and
+    /// LINK_CERTIFICATE the SHA-1 of its certificate. The client
     /// may refuse this test, which is not Docklane; here only whether it is let in counts.
     func testASignedClientIsLetIn() async throws {
         let environment = ProcessInfo.processInfo.environment
-        guard let home = environment["LINK_HOME"], let team = environment["LINK_TEAM"] else { throw XCTSkip("needs a signed client") }
+        guard let home = environment["LINK_HOME"], let team = environment["LINK_TEAM"],
+              let certificate = environment["LINK_CERTIFICATE"] else { throw XCTSkip("needs a signed client") }
         let folder = URL(filePath: home).appending(path: "Library/Application Support/Docklane")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         path = folder.appending(path: "link.sock").path(percentEncoded: false)
         let looks = OSAllocatedUnfairLock(initialState: [Bool]())
         XCTAssertTrue(startServer { peer in
-            let isFriend = peer.isFriend(of: team)
+            let isFriend = peer.isFriend(of: .init(team: team, certificate: certificate))
+            // The real program, and a certificate that is not its own.
+            let other = LinkPeer.Signer(team: team, certificate: String(certificate.reversed()))
+            guard !peer.isFriend(of: other), peer.refusal(of: other) == "other certificate" else { return false }
             looks.withLock { $0.append(isFriend) }
             return isFriend
         })
@@ -589,10 +594,17 @@ final class LinkPeerTests: XCTestCase {
         defer { close(connection) }
         let peer = try XCTUnwrap(LinkPeer(of: connection))
         XCTAssertTrue(peer.fits(#"identifier "com.apple.nc" and anchor apple"#))
-        for rule in [#"identifier "dev.sundial-rust.runner" and anchor apple"#, LinkPeer.rule(for: "com.apple.nc", team: "PUZZLEBOX1"), "no rule", ""] {
+        // The same name and signer, and the exact certificate or another one.
+        let certificate = try XCTUnwrap(peer.certificate), other = String(certificate.reversed())
+        XCTAssertTrue(peer.fits(#"identifier "com.apple.nc" and anchor apple and certificate leaf = H"\#(certificate)""#))
+        XCTAssertFalse(peer.fits(#"identifier "com.apple.nc" and anchor apple and certificate leaf = H"\#(other)""#))
+        let signer = LinkPeer.Signer(team: "PUZZLEBOX1", certificate: certificate)
+        XCTAssertTrue(LinkPeer.rule(for: "com.apple.nc", signer).hasSuffix(#" and certificate leaf = H"\#(certificate)""#))
+        for rule in [#"identifier "dev.sundial-rust.runner" and anchor apple"#, LinkPeer.rule(for: "com.apple.nc", signer), "no rule", ""] {
             XCTAssertFalse(peer.fits(rule), rule)
         }
         XCTAssertFalse(peer.isFriend)
+        XCTAssertEqual([peer.refusal, peer.refusal(of: signer)], ["not allowed", "not allowed"])
         XCTAssertEqual(peer.name, "\(nc.processIdentifier) com.apple.nc, no team")
         XCTAssertEqual(peer.status.map { $0 & 1 }, 1, "valid")
         XCTAssertEqual(LinkPeer(of: connection), peer)
