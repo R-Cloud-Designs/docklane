@@ -5,7 +5,7 @@
 #   UNIVERSAL=1 Scripts/build-app.sh      Apple Silicon + Intel binary
 #   INSTALL=0 Scripts/build-app.sh        only produce dist/Docklane.app
 #   ZIP=1 INSTALL=0 Scripts/build-app.sh  also produce dist/Docklane.zip (for releases)
-#   SIGN_IDENTITY="My Cert" ...           code-signing identity (see README)
+#   SIGN_IDENTITY="My Cert" ...           code-signing identity, a name or a SHA-1 (see README)
 #   ADHOC=1 ...                           allow an ad-hoc signature when installing
 #   NOTARIZE=1 ...                        notarize and staple (needs a Developer ID Application
 #                                         identity and a notarytool keychain profile, see README)
@@ -56,13 +56,22 @@ rm -rf "$LOC_TMP"
 # Sign with a stable identity when available, so macOS keeps the Accessibility and Screen
 # Recording permissions across rebuilds. Otherwise fall back to an ad-hoc signature.
 # The hardened runtime is required for notarization; Developer ID signatures get a timestamp.
-# SIGN_IDENTITY may be a prefix such as "Developer ID Application".
-if security find-identity -v -p codesigning | grep -qF "\"$SIGN_IDENTITY"; then
+# SIGN_IDENTITY may be a prefix such as "Developer ID Application", or the SHA-1 of a certificate when
+# several have the same name.
+FIND="\"$SIGN_IDENTITY"
+IS_SHA=0
+if [[ "$SIGN_IDENTITY" =~ ^[0-9A-Fa-f]{40}$ ]]; then
+    IS_SHA=1
+    SIGN_IDENTITY="$(tr a-f A-F <<<"$SIGN_IDENTITY")"
+    FIND=" $SIGN_IDENTITY "
+fi
+if security find-identity -v -p codesigning | grep -F "$FIND" >/dev/null; then
     TIMESTAMP=()
     [[ "$SIGN_IDENTITY" == "Developer ID Application"* ]] && TIMESTAMP=(--timestamp)
     codesign --force --options runtime ${TIMESTAMP[@]+"${TIMESTAMP[@]}"} --sign "$SIGN_IDENTITY" "$BUNDLE"
     echo "Signed with \"$SIGN_IDENTITY\""
 else
+    [ "$IS_SHA" = "1" ] && { echo "No valid code-signing certificate $SIGN_IDENTITY" >&2; exit 1; }
     [ "$NOTARIZE" = "1" ] && { echo "NOTARIZE=1 needs the \"$SIGN_IDENTITY\" identity" >&2; exit 1; }
     # Installing over a stably signed copy with an ad-hoc one silently breaks its permissions.
     if [ "$INSTALL" = "1" ] && [ "$ADHOC" != "1" ]; then
