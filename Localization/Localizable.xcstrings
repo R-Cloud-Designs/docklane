@@ -5344,68 +5344,60 @@
         }
       }
     },
-    "Needs attention": {
+    "Needs you": {
       "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "تحتاج إلى انتباهك"
-          }
-        },
-        "bn": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "মনোযোগ দরকার"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Requiere atención"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Demande votre attention"
-          }
-        },
-        "hi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ध्यान देने की ज़रूरत है"
-          }
-        },
-        "id": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Perlu perhatian"
-          }
-        },
-        "pt": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Precisa de atenção"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Требует внимания"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "İlgi bekliyor"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "需要关注"
-          }
-        }
+        "ar": { "stringUnit": { "state": "translated", "value": "بحاجة إليك" } },
+        "bn": { "stringUnit": { "state": "translated", "value": "আপনাকে দরকার" } },
+        "es": { "stringUnit": { "state": "translated", "value": "Te necesita" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "A besoin de vous" } },
+        "hi": { "stringUnit": { "state": "translated", "value": "आपकी ज़रूरत है" } },
+        "id": { "stringUnit": { "state": "translated", "value": "Membutuhkan Anda" } },
+        "pt": { "stringUnit": { "state": "translated", "value": "Precisa de você" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "Ждёт вас" } },
+        "tr": { "stringUnit": { "state": "translated", "value": "Seni bekliyor" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "需要你处理" } }
+      }
+    },
+    "Asks something": {
+      "localizations": {
+        "ar": { "stringUnit": { "state": "translated", "value": "يطرح سؤالاً" } },
+        "bn": { "stringUnit": { "state": "translated", "value": "কিছু জিজ্ঞাসা করছে" } },
+        "es": { "stringUnit": { "state": "translated", "value": "Pregunta algo" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Pose une question" } },
+        "hi": { "stringUnit": { "state": "translated", "value": "कुछ पूछ रहा है" } },
+        "id": { "stringUnit": { "state": "translated", "value": "Menanyakan sesuatu" } },
+        "pt": { "stringUnit": { "state": "translated", "value": "Pergunta algo" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "Есть вопрос" } },
+        "tr": { "stringUnit": { "state": "translated", "value": "Bir şey soruyor" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "有问题要问" } }
+      }
+    },
+    "Not responding": {
+      "localizations": {
+        "ar": { "stringUnit": { "state": "translated", "value": "لا يستجيب" } },
+        "bn": { "stringUnit": { "state": "translated", "value": "সাড়া দিচ্ছে না" } },
+        "es": { "stringUnit": { "state": "translated", "value": "No responde" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Ne répond pas" } },
+        "hi": { "stringUnit": { "state": "translated", "value": "जवाब नहीं दे रहा" } },
+        "id": { "stringUnit": { "state": "translated", "value": "Tidak merespons" } },
+        "pt": { "stringUnit": { "state": "translated", "value": "Não responde" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "Не отвечает" } },
+        "tr": { "stringUnit": { "state": "translated", "value": "Yanıt vermiyor" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "没有响应" } }
+      }
+    },
+    "Busy": {
+      "localizations": {
+        "ar": { "stringUnit": { "state": "translated", "value": "مشغول" } },
+        "bn": { "stringUnit": { "state": "translated", "value": "ব্যস্ত" } },
+        "es": { "stringUnit": { "state": "translated", "value": "Con actividad" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "En activité" } },
+        "hi": { "stringUnit": { "state": "translated", "value": "व्यस्त" } },
+        "id": { "stringUnit": { "state": "translated", "value": "Sibuk" } },
+        "pt": { "stringUnit": { "state": "translated", "value": "Em atividade" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "Активно" } },
+        "tr": { "stringUnit": { "state": "translated", "value": "Hareketli" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "活动中" } }
       }
     },
     "New Window": {
@@ -12646,68 +12638,18 @@
         }
       }
     },
-    "When an app gets something unread, or a busy window comes to rest. Not during calls.": {
+    "When an app asks something, gets something unread or stops responding, or a busy window comes to rest. Not during calls.": {
       "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "عند وصول شيء غير مقروء إلى تطبيق، أو عندما تهدأ نافذة كانت نشطة. ليس أثناء المكالمات."
-          }
-        },
-        "bn": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "কোনো অ্যাপে অপঠিত কিছু এলে, বা ব্যস্ত উইন্ডো থেমে গেলে। কল চলাকালীন নয়।"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cuando una app recibe algo sin leer o una ventana activa se detiene. No durante las llamadas."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Quand une app reçoit un élément non lu ou qu’une fenêtre active s’arrête. Pas pendant les appels."
-          }
-        },
-        "hi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "जब किसी ऐप में कुछ अपठित आए, या कोई व्यस्त विंडो रुक जाए। कॉल के दौरान नहीं।"
-          }
-        },
-        "id": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Saat aplikasi menerima sesuatu yang belum dibaca, atau jendela yang sibuk berhenti. Tidak selama panggilan."
-          }
-        },
-        "pt": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Quando um app recebe algo não lido ou uma janela ativa para. Não durante chamadas."
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Когда в приложении появляется непрочитанное или активное окно затихает. Не во время звонков."
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bir uygulamaya okunmamış bir şey geldiğinde veya hareketli bir pencere durduğunda. Görüşmeler sırasında değil."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "当应用有未读内容，或忙碌的窗口停下来时。通话期间不会放大。"
-          }
-        }
+        "ar": { "stringUnit": { "state": "translated", "value": "عندما يطرح تطبيق سؤالاً أو يصله شيء غير مقروء أو يتوقف عن الاستجابة، أو عندما تهدأ نافذة كانت نشطة. ليس أثناء المكالمات." } },
+        "bn": { "stringUnit": { "state": "translated", "value": "কোনো অ্যাপ কিছু জিজ্ঞাসা করলে, অপঠিত কিছু এলে বা সাড়া না দিলে, বা ব্যস্ত উইন্ডো থেমে গেলে। কল চলাকালীন নয়।" } },
+        "es": { "stringUnit": { "state": "translated", "value": "Cuando una app pregunta algo, recibe algo sin leer o deja de responder, o una ventana activa se detiene. No durante las llamadas." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Quand une app pose une question, reçoit un élément non lu ou ne répond plus, ou qu’une fenêtre active s’arrête. Pas pendant les appels." } },
+        "hi": { "stringUnit": { "state": "translated", "value": "जब कोई ऐप कुछ पूछे, उसमें कुछ अपठित आए या वह जवाब न दे, या कोई व्यस्त विंडो रुक जाए। कॉल के दौरान नहीं।" } },
+        "id": { "stringUnit": { "state": "translated", "value": "Saat aplikasi menanyakan sesuatu, menerima sesuatu yang belum dibaca, atau tidak merespons, atau jendela yang sibuk berhenti. Tidak selama panggilan." } },
+        "pt": { "stringUnit": { "state": "translated", "value": "Quando um app pergunta algo, recebe algo não lido ou para de responder, ou uma janela ativa para. Não durante chamadas." } },
+        "ru": { "stringUnit": { "state": "translated", "value": "Когда приложение о чём-то спрашивает, получает непрочитанное или не отвечает, либо активное окно затихает. Не во время звонков." } },
+        "tr": { "stringUnit": { "state": "translated", "value": "Bir uygulama bir şey sorduğunda, okunmamış bir şey aldığında veya yanıt vermediğinde ya da hareketli bir pencere durduğunda. Görüşmeler sırasında değil." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "当应用提出问题、有未读内容或没有响应，或忙碌的窗口停下来时。通话期间不会突出显示。" } }
       }
     },
     "Window Layouts": {

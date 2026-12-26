@@ -81,7 +81,7 @@ private struct AppearanceSettings: View {
                 Toggle("Update previews live", isOn: $settings.livePreviews)
                 Toggle(isOn: $settings.callForAttention) {
                     Text("Highlight windows that need attention")
-                    Text("When an app gets something unread, or a busy window comes to rest. Not during calls.")
+                    Text("When an app asks something, gets something unread or stops responding, or a busy window comes to rest. Not during calls.")
                 }
                 Toggle("Always show window titles", isOn: $settings.alwaysShowTitles)
                 Toggle(isOn: $settings.labelOtherDesktops) {

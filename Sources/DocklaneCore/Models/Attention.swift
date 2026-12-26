@@ -1,7 +1,8 @@
 import Foundation
 
-/// Why a tile calls, the loudest first.
-public enum CallReason: CaseIterable, Sendable { case needs, done, quiet, unread }
+/// Why a tile calls, the loudest first. `needs` and `done` come from a linked app, `asks` is a dialog,
+/// `hangs` an app that does not answer, `quiet` a guess from the picture.
+public enum CallReason: CaseIterable, Sendable { case needs, asks, hangs, done, quiet, unread }
 
 /// Which tiles call for the user. Pure, unit tested.
 ///

@@ -235,6 +235,7 @@ final class WindowEngine {
             onWindowsChanged?()
         }
         hasScanned = true
+        AppStates.shared.refresh()
         updateFocus()
     }
 
@@ -249,6 +250,7 @@ final class WindowEngine {
     func refreshIndicators() {
         refreshAudio()
         refreshBadges()
+        if AppSettings.shared.callForAttention && !isPaused { AppStates.shared.ask(Set(windows.map(\.pid))) }
     }
 
     private func refreshAudio() {
@@ -281,6 +283,10 @@ final class WindowEngine {
             if follow.quietSince != nil && !link.knows(window, orApp: false) { return .quiet }
         }
         guard settings.callForAttention, !settings.isSilent(window.bundleID) else { return nil }
+        if news == .needs { return news }
+        let states = AppStates.shared
+        if states.asks(window, carriesBadge: carriesBadge, open: Set(windows.map(\.id))) { return .asks }
+        if carriesBadge && states.hangs(window.pid) { return .hangs }
         if let news { return news }
         if calls.windows.contains(window.id) && !link.knows(window, orApp: true) { return .quiet }
         return carriesBadge && calls.apps.contains(window.bundleID) ? .unread : nil
@@ -340,6 +346,7 @@ final class WindowEngine {
         if let focused {
             following.opened(focused)
             GnomonLink.shared.opened(focused)
+            AppStates.shared.opened(focused)
             recentWindows.focused(focused)
         }
         // "Last seen" image of the window the user left, fresh image of the new one — only

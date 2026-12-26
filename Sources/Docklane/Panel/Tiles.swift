@@ -236,7 +236,7 @@ struct WindowTile: View {
             }
             // Not by colour alone.
             if let call, badge == nil {
-                Image(systemName: call == .done ? "checkmark.circle.fill" : call == .quiet ? "pause.circle.fill" : "bell.fill").font(.system(size: 12, weight: .bold)).foregroundStyle(ink)
+                Image(systemName: Self.symbol(call)).font(.system(size: 12, weight: .bold)).foregroundStyle(ink)
             } else if isQuiet, badge == nil {
                 Image(systemName: "bell").font(.system(size: 12, weight: .semibold)).foregroundStyle(ink.opacity(0.6))
             }
@@ -251,7 +251,7 @@ struct WindowTile: View {
     private func status(_ width: Duration.UnitsFormatStyle.UnitWidth) -> String? {
         guard let mark else { return followText(width) ?? callText }
         switch mark.state {
-        case .needs: return line ?? String(localized: "Needs attention")
+        case .needs: return line ?? String(localized: "Needs you")
         case .done: return line ?? String(localized: "Done")
         case .watched: return nil
         case .working where mark.isPaused: return String(localized: "Paused")
@@ -305,10 +305,22 @@ struct WindowTile: View {
             .formatted(.units(allowed: units, width: width, fractionalPart: .hide(rounded: rounded)))
     }
 
+    private static func symbol(_ call: CallReason) -> String {
+        switch call {
+        case .needs, .unread: "bell.fill"
+        case .asks: "questionmark.circle.fill"
+        case .hangs: "exclamationmark.triangle.fill"
+        case .done: "checkmark.circle.fill"
+        case .quiet: "pause.circle.fill"
+        }
+    }
+
     /// Why it calls.
     private var callText: String? {
         switch call {
-        case .needs: String(localized: "Needs attention")
+        case .needs: String(localized: "Needs you")
+        case .asks: String(localized: "Asks something")
+        case .hangs: String(localized: "Not responding")
         case .done: String(localized: "Done")
         case .quiet: String(localized: "Went quiet")
         case .unread: badge.flatMap { Int($0) }.map { String(localized: "\($0) unread") } ?? String(localized: "Unread")
@@ -324,7 +336,7 @@ struct WindowTile: View {
         if isPlayingAudio { return String(localized: "Playing audio") }
         if let group, !isBusy { return group.isOpen || windowTitle == window.appName ? nil : windowTitle }
         if isFocused { return String(localized: "Active") }
-        if isBusy { return String(localized: "Working…") }
+        if isBusy { return String(localized: "Busy") }
         if settings.labelOtherDesktops, let label = SpaceChip.label(for: window.space) { return label.text }
         return title == window.appName ? nil : window.appName
     }

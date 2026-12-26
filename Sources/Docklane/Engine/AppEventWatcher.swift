@@ -20,6 +20,7 @@ final class AppEventWatcher {
 
     private static let notifications: [String] = [
         kAXWindowCreatedNotification,
+        kAXSheetCreatedNotification,
         kAXUIElementDestroyedNotification,
         kAXWindowMiniaturizedNotification,
         kAXWindowDeminiaturizedNotification,
@@ -128,6 +129,7 @@ final class AppEventWatcher {
         nonisolated(unsafe) let element = element
         MainActor.assumeIsolated {
             if name == kAXWindowDeminiaturizedNotification { WindowActions.windowRestored(element) }
+            if name == kAXWindowCreatedNotification || name == kAXSheetCreatedNotification { AppStates.shared.appeared(element, pid: pid) }
             watcher.handle(name, pid: pid)
         }
     }

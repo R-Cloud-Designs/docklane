@@ -1625,6 +1625,33 @@ final class PressGestureTests: XCTestCase {
     }
 }
 
+final class HangingAppsTests: XCTestCase {
+    private func at(_ second: Int) -> Date { Date(timeIntervalSinceReferenceDate: Double(second)) }
+
+    func testAnAppHangsWhenItStopsAnsweringForAWhile() {
+        var apps = HangingApps()
+        apps.note([1: true, 2: true, 3: false], at: at(0))
+        for second in [5, 10] { apps.note([1: false, 2: true, 3: false], at: at(second)) }
+        XCTAssertEqual(apps.hanging, [], "busy for a moment")
+        apps.note([1: false, 2: true, 3: false], at: at(15))
+        XCTAssertEqual(apps.hanging, [1], "3 never answered: it may not know the question")
+        apps.note([1: true, 2: true, 3: false], at: at(20))
+        XCTAssertEqual(apps.hanging, [], "it is back")
+    }
+
+    func testAPauseInAskingIsNoSilence() {
+        var apps = HangingApps()
+        apps.note([1: true], at: at(0))
+        apps.note([1: false], at: at(5))
+        apps.note([1: false], at: at(3600))
+        XCTAssertEqual(apps.hanging, [], "nobody looked in between")
+        apps.note([1: false], at: at(3605))
+        XCTAssertEqual(apps.hanging, [1])
+        apps.note([:], at: at(3610))
+        XCTAssertEqual(apps.hanging, [], "it quit")
+    }
+}
+
 final class UnresponsiveAppsTests: XCTestCase {
     // Measured: each Accessibility ask to a stopped app waited 0.27 s, on every ⌘Tab.
     func testAHungAppIsNotAskedAgainForAWhile() {
