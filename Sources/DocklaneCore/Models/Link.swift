@@ -186,8 +186,9 @@ public enum LinkReply: Sendable {
     /// Done, but this many marks could not be read.
     case skipped(Int)
     /// `windows` in the order they are listed. `isPrivate`: for windows of browsers, as far as it is known.
-    /// `blurred`: bundle ids of the apps whose pictures and words the user hides, with or without a window.
-    case windows([DockWindow], spaces: [SpaceInfo], focused: WindowNumber?, isPrivate: [WindowNumber: Bool] = [:], blurred: [String] = [])
+    /// `blurred`: the apps whose pictures and words the user hides, with or without a window: their names by
+    /// bundle id, an empty one when the app is not on this Mac.
+    case windows([DockWindow], spaces: [SpaceInfo], focused: WindowNumber?, isPrivate: [WindowNumber: Bool] = [:], blurred: [String: String] = [:])
     case follows([DockWindow], spaces: [SpaceInfo], focused: WindowNumber?)
     /// Not an answer: the user follows `window`, or no longer does (`isOn`).
     case follow(isOn: Bool, DockWindow, spaces: [SpaceInfo], focused: WindowNumber?)

@@ -124,7 +124,8 @@ final class GnomonLink {
             engine.refresh()
             learnPrivacy()
             return .windows(engine.windowsByRecency(), spaces: engine.spaces, focused: engine.focusedWindow, isPrivate: privacy,
-                            blurred: AppSettings.shared.privateApps)
+                            blurred: Dictionary(AppSettings.shared.privateApps.map { ($0, PinnedApp(bundleID: $0)?.name ?? "") },
+                                                uniquingKeysWith: { first, _ in first }))
         case .focus(let id):
             return await focus(id)
         case .marks(let new, let skipped):

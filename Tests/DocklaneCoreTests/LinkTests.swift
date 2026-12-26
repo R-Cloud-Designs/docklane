@@ -142,10 +142,10 @@ final class LinkTests: XCTestCase {
                        [true, true, true, false, false, false])
         XCTAssertEqual(["Puzzles - Google Chrome (Incognito)", "Puzzels - Chrome (Privé)", "Puzzles - Google Chrome", "", nil]
             .map(BrowserPrivacy.isPrivate(voiceOverTitle:)), [true, true, false, nil, nil])
-        let line = LinkReply.windows([window(1), window(2), window(3)], spaces: [], focused: nil, isPrivate: [1: true, 2: false], blurred: ["com.example.bank"]).line
+        let line = LinkReply.windows([window(1), window(2), window(3)], spaces: [], focused: nil, isPrivate: [1: true, 2: false], blurred: ["com.example.bank": "Bank"]).line
         let reply = try XCTUnwrap(JSONSerialization.jsonObject(with: line) as? [String: Any])
         XCTAssertEqual((reply["windows"] as? [[String: Any]])?.map { $0["private"] as? Bool }, [true, false, nil])
-        XCTAssertEqual(reply["blurred"] as? [String], ["com.example.bank"])
+        XCTAssertEqual(reply["blurred"] as? [String: String], ["com.example.bank": "Bank"])
     }
 
     func testAMarkOfAWindowThatIsGoneIsAboutItsApp() {

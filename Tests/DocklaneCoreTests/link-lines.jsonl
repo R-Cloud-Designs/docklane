@@ -1,7 +1,7 @@
 {"from":"docklane","when":"first line of every connection","line":{"event":"ready","v":1}}
 {"from":"sundial","when":"after ready","line":{"op":"follows"},"answer":{"ok":true,"follows":[]}}
-{"from":"sundial","when":"a health question, or to find a window","line":{"op":"windows"},"answer":{"ok":true,"blurred":[],"windows":[{"id":12,"pid":501,"app":"Notes","bundle":"com.example.notes","title":"Puzzle ideas","desktop":2,"fullScreen":false,"current":true,"minimized":false,"focused":true}]}}
-{"from":"openskydive","when":"before a task","line":{"op":"windows"},"answer":{"ok":true,"blurred":[],"windows":[]}}
+{"from":"sundial","when":"a health question, or to find a window","line":{"op":"windows"},"answer":{"ok":true,"blurred":{},"windows":[{"id":12,"pid":501,"app":"Notes","bundle":"com.example.notes","title":"Puzzle ideas","desktop":2,"fullScreen":false,"current":true,"minimized":false,"focused":true}]}}
+{"from":"openskydive","when":"before a task","line":{"op":"windows"},"answer":{"ok":true,"blurred":{},"windows":[]}}
 {"from":"openskydive","when":"a window is meant","line":{"op":"focus","id":12},"answer":{"ok":true}}
 {"from":"openskydive","when":"it did not come to the front","line":{"op":"focus","id":13},"answer":{"ok":false,"error":"not focused"}}
 {"from":"openskydive","when":"it is closed","line":{"op":"focus","id":14},"answer":{"ok":false,"error":"gone"}}
