@@ -1,8 +1,36 @@
 import CoreGraphics
 
 /// Where a pinned preview goes when it lies over a window that must stay free. Pure, unit tested.
-public enum PinRoom {
+public struct PinRoom {
     static let margin: CGFloat = 16
+
+    /// Where the user has it, while it makes room.
+    public private(set) var home: CGPoint?
+    /// Where it is going; its frame is somewhere on the way.
+    private var goal: CGPoint?
+
+    public init() {}
+
+    /// Where the pin belongs now: its own place when that is free of `work`. Nil when it is in the way
+    /// and there is no other place.
+    public mutating func origin(for frame: CGRect, avoiding work: [CGRect], beside others: [CGRect], in area: CGRect) -> CGPoint? {
+        let now = CGRect(origin: goal ?? frame.origin, size: frame.size)
+        let own = CGRect(origin: home ?? now.origin, size: frame.size)
+        let isFree = { (place: CGRect) in !work.contains { $0.intersects(place) } }
+        if isFree(own) {
+            home = nil
+            goal = own.origin
+        } else if !isFree(now) {
+            guard let place = Self.place(for: own, avoiding: work + others, in: area) else { return nil }
+            home = own.origin
+            goal = place
+        }
+        return goal ?? now.origin
+    }
+
+    public mutating func arrived(at origin: CGPoint) {
+        if goal == origin { goal = nil }
+    }
 
     /// The nearest free place along the left and right side of `area`; nil when there is none.
     /// `taken`: what it must not cover.

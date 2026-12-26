@@ -3,7 +3,7 @@ import DocklaneCore
 import Observation
 import os
 
-private let linkLog = Logger(subsystem: "io.github.mertdurukan.docklane", category: "link")
+let linkLog = Logger(subsystem: "io.github.mertdurukan.docklane", category: "link")
 
 /// Connects the link (see `LinkRequest`) to the window list. Off unless the user default
 /// `gnomonLink` is set; read once, at start.
@@ -132,7 +132,7 @@ final class GnomonLink {
             marks.set(new, client: client)
             // Never the words of a mark, nor the app it is about.
             let open = openWindows
-            let places = new.map { "\($0.state.rawValue) on \($0.id.map { open.contains($0) ? "a window" : "a window that is gone" } ?? "an app")" }
+            let places = new.map { "\($0.state.rawValue)\($0.isQuiet ? " (quiet)" : $0.isPaused ? " (paused)" : "") on \($0.id.map { open.contains($0) ? "a window" : "a window that is gone" } ?? "an app")" }
             linkLog.notice("marks: \(places.isEmpty ? "none" : places.joined(separator: ", "), privacy: .public)")
             return skipped == 0 ? .ok : .skipped(skipped)
         case .follows:

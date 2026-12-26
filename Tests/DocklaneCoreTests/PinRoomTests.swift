@@ -17,6 +17,36 @@ final class PinRoomTests: XCTestCase {
         XCTAssertTrue((500...516).contains(left.y))
     }
 
+    func testAPinGoesBackToItsOwnPlaceAlsoWhenTheWorkStartsAgainOnTheWay() {
+        let work = [CGRect(x: 900, y: 0, width: 900, height: 600)]
+        var room = PinRoom(), frame = pin
+        func ask(_ work: [CGRect]) -> CGPoint? { room.origin(for: frame, avoiding: work, beside: [], in: area) }
+
+        XCTAssertEqual(ask([]), pin.origin, "nothing in the way")
+        let aside = ask(work)
+        XCTAssertNotEqual(aside, pin.origin)
+        frame.origin = aside!
+        room.arrived(at: aside!)
+        XCTAssertEqual(ask(work), aside, "it stays there")
+
+        // The work stops, the pin is halfway back, the work starts again.
+        XCTAssertEqual(ask([]), pin.origin)
+        frame.origin.y = (aside!.y + pin.minY) / 2
+        XCTAssertEqual(ask(work), aside)
+        XCTAssertEqual(room.home, pin.origin, "not the place on the way")
+        XCTAssertEqual(ask([]), pin.origin)
+        XCTAssertNil(room.home)
+    }
+
+    func testAPinWithoutAPlaceKeepsItsOwn() {
+        var room = PinRoom()
+        XCTAssertNil(room.origin(for: pin, avoiding: [area], beside: [], in: area))
+        XCTAssertEqual(room.origin(for: pin, avoiding: [], beside: [], in: area), pin.origin)
+        // Another pin stands above it: not on top of that one.
+        let other = CGRect(x: 1464, y: 600, width: 320, height: 400)
+        XCTAssertEqual(room.origin(for: pin, avoiding: [CGRect(x: 900, y: 0, width: 900, height: 600)], beside: [other], in: area)?.x, 16)
+    }
+
     func testThereIsNoPlaceBesideAWindowThatFillsTheScreen() {
         XCTAssertNil(PinRoom.place(for: pin, avoiding: [area], in: area))
         XCTAssertNil(PinRoom.place(for: pin, avoiding: [], in: CGRect(x: 0, y: 0, width: 300, height: 1100)))

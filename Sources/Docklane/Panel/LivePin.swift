@@ -73,8 +73,7 @@ final class LivePinPanel: NSPanel {
     private var isInTheWay = false
     /// Nil until it was shown or hidden once.
     private var isAway: Bool?
-    /// Where the user has it, while it makes room.
-    private var home: CGPoint?
+    private var room = PinRoom()
 
     private static let width: CGFloat = 320
     private static let margin: CGFloat = 16
@@ -139,29 +138,23 @@ final class LivePinPanel: NSPanel {
 
     func makeRoom(for work: [CGRect], beside others: [CGRect]) {
         guard !isClosed, dragStart == nil else { return }
-        let own = CGRect(origin: home ?? frame.origin, size: frame.size)
-        let isFree = { (place: CGRect) in !work.contains { $0.intersects(place) } }
-        isInTheWay = false
-        if isFree(own) {
-            move(to: own.origin)
-            home = nil
-        } else if !isFree(frame) {
-            let area = (screen ?? NSScreen.main)?.visibleFrame ?? .zero
-            if let place = PinRoom.place(for: own, avoiding: work + others, in: area) {
-                home = own.origin
-                move(to: place)
-            } else {
-                isInTheWay = true
-            }
+        let before = (room.home != nil, isInTheWay)
+        let origin = room.origin(for: frame, avoiding: work, beside: others, in: (screen ?? NSScreen.main)?.visibleFrame ?? .zero)
+        if let origin { move(to: origin) }
+        isInTheWay = origin == nil
+        if before != (room.home != nil, isInTheWay) {
+            linkLog.notice("a pin \(self.isInTheWay ? "went away, no free place" : self.room.home != nil ? "made room" : "is back", privacy: .public)")
         }
         show()
     }
 
     private func move(to origin: CGPoint) {
-        guard origin != frame.origin else { return }
+        guard origin != frame.origin else { return room.arrived(at: origin) }
         NSAnimationContext.runAnimationGroup { context in
             context.duration = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? 0 : 0.22
             animator().setFrame(CGRect(origin: origin, size: frame.size), display: true)
+        } completionHandler: { [weak self] in
+            MainActor.assumeIsolated { self?.room.arrived(at: origin) }
         }
     }
 
@@ -213,7 +206,7 @@ final class LivePinPanel: NSPanel {
         let now = NSEvent.mouseLocation
         setFrameOrigin(CGPoint(x: frame.minX + now.x - start.x, y: frame.minY + now.y - start.y))
         dragStart = now
-        home = nil
+        room = PinRoom()
         press?.dragged(to: now)
     }
 
