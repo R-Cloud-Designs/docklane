@@ -35,7 +35,7 @@ All notable changes to Docklane are listed here. The format follows
   buttons, and the click goes back to that app only. Clicks made by a program never answer. An app
   without windows gets a small tile at the start of the panel while it asks, has news or can be stopped.
   A mark of a window that is gone goes to its app. A question that the other app shows on the screen
-  itself does not call a second time. The words of a mark are hidden on tiles of blurred apps, and a
+  itself is only a small bell here. The words of a mark are hidden on tiles of blurred apps, and a
   task that waits because you use the mouse says "Paused"
 - Where you were: when you come back after ten minutes or more, your last three windows show beside the
   panel for a moment; a click goes to one. Not during a call, while something plays or in full screen.

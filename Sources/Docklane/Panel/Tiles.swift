@@ -48,8 +48,10 @@ struct WindowTile: View {
     private var isPrivate: Bool { settings.isPrivate(window.bundleID) }
     /// The words of a mark are hidden like the picture. Without them nobody can answer a question; a Stop
     /// needs none.
-    private var line: String? { isPrivate ? nil : mark?.line }
-    private var question: LinkMark.Question? { isPrivate && mark?.state != .working ? nil : mark?.question }
+    private var line: String? { isPrivate || isQuiet ? nil : mark?.line }
+    private var question: LinkMark.Question? { isQuiet || isPrivate && mark?.state != .working ? nil : mark?.question }
+    /// Asked in one place, the other app's own: here only a small bell.
+    private var isQuiet: Bool { mark?.isQuiet == true }
 
     var body: some View {
         let size = metrics.plateSize(imageSize: image?.size, edge: edge, isMinimized: isFolded)
@@ -197,7 +199,7 @@ struct WindowTile: View {
                             Text(verbatim: information ?? "")
                         } else if let follow, mark == nil, follow.quietSince == nil {
                             time(of: follow)
-                        } else if follow != nil || mark != nil {
+                        } else if follow != nil || mark != nil && !isQuiet {
                             ticking { Text(verbatim: status(.narrow) ?? "") }
                         } else if let information {
                             Text(verbatim: information)
@@ -235,6 +237,8 @@ struct WindowTile: View {
             // Not by colour alone.
             if let call, badge == nil {
                 Image(systemName: call == .done ? "checkmark.circle.fill" : call == .quiet ? "pause.circle.fill" : "bell.fill").font(.system(size: 12, weight: .bold)).foregroundStyle(ink)
+            } else if isQuiet, badge == nil {
+                Image(systemName: "bell").font(.system(size: 12, weight: .semibold)).foregroundStyle(ink.opacity(0.6))
             }
         }
         .padding(.horizontal, 8)

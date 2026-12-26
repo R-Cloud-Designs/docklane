@@ -5,6 +5,26 @@ import XCTest
 
 @MainActor
 final class CallTileTests: XCTestCase {
+    /// The question stands in the other app: the tile stays as it is, but for a small bell.
+    func testAQuestionThatIsAskedElsewhereDoesNotGrowItsTile() throws {
+        _ = NSApplication.shared
+        let window = DockWindow(id: 1, pid: getpid(), bundleID: "com.example.puzzles", appName: "Puzzles", title: "Box 484",
+                                bounds: CGRect(x: 0, y: 0, width: 1200, height: 800), isOnScreen: true, isMinimized: false, spaceIDs: [])
+        func mark(_ extra: String) throws -> LinkMark {
+            try JSONDecoder().decode(LinkMark.self, from: Data(#"{"id":1,"state":"needs","line":"Keep the draft?","key":"q","choices":["Yes","No"]\#(extra)}"#.utf8))
+        }
+        let asked = try mark(""), quiet = try mark(#","quiet":true"#)
+        func size(_ mark: LinkMark?, _ edge: PanelEdge, small: Bool) -> CGSize {
+            NSHostingView(rootView: WindowTile(window: window, image: nil, customLabel: nil, isFocused: false, badge: nil, mark: mark,
+                                               metrics: PanelMetrics(size: 0.25, small: small), edge: edge, usableFrame: .zero)).fittingSize
+        }
+        for edge in [PanelEdge.left, .bottom] {
+            XCTAssertEqual(size(quiet, edge, small: true), size(nil, edge, small: true))
+            XCTAssertEqual(size(quiet, edge, small: false), size(nil, edge, small: false))
+            XCTAssertNotEqual(size(asked, edge, small: true), size(nil, edge, small: true), "asked here, it needs room")
+        }
+    }
+
     /// Every reason keeps the tile its size. With PICTURES set to a folder the tiles are written there, light and dark.
     func testATileThatCallsKeepsItsSize() throws {
         _ = NSApplication.shared
