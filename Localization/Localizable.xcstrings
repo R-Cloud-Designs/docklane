@@ -3006,6 +3006,20 @@
         }
       }
     },
+    "Unread": {
+      "localizations": {
+        "ar": { "stringUnit": { "state": "translated", "value": "غير مقروء" } },
+        "bn": { "stringUnit": { "state": "translated", "value": "অপঠিত" } },
+        "es": { "stringUnit": { "state": "translated", "value": "Sin leer" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Non lu" } },
+        "hi": { "stringUnit": { "state": "translated", "value": "अपठित" } },
+        "id": { "stringUnit": { "state": "translated", "value": "Belum dibaca" } },
+        "pt": { "stringUnit": { "state": "translated", "value": "Não lido" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "Не прочитано" } },
+        "tr": { "stringUnit": { "state": "translated", "value": "Okunmadı" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "未读" } }
+      }
+    },
     "Went quiet": {
       "localizations": {
         "ar": { "stringUnit": { "state": "translated", "value": "توقف النشاط" } },

@@ -311,7 +311,7 @@ struct WindowTile: View {
         case .needs: String(localized: "Needs attention")
         case .done: String(localized: "Done")
         case .quiet: String(localized: "Went quiet")
-        case .unread: badge.flatMap { Int($0) }.map { String(localized: "\($0) unread") } ?? String(localized: "Needs attention")
+        case .unread: badge.flatMap { Int($0) }.map { String(localized: "\($0) unread") } ?? String(localized: "Unread")
         case nil: nil
         }
     }
