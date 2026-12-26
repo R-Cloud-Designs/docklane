@@ -6888,6 +6888,112 @@
         }
       }
     },
+    "Where you were": {
+      "localizations": {
+        "ar": { "stringUnit": { "state": "translated", "value": "أين كنت" } },
+        "bn": { "stringUnit": { "state": "translated", "value": "আপনি যেখানে ছিলেন" } },
+        "es": { "stringUnit": { "state": "translated", "value": "Dónde estabas" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Où vous en étiez" } },
+        "hi": { "stringUnit": { "state": "translated", "value": "आप कहाँ थे" } },
+        "id": { "stringUnit": { "state": "translated", "value": "Terakhir Anda di sini" } },
+        "pt": { "stringUnit": { "state": "translated", "value": "Onde você estava" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "На чём вы остановились" } },
+        "tr": { "stringUnit": { "state": "translated", "value": "Nerede kalmıştınız" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "您之前的位置" } }
+      }
+    },
+    "Show where you were after a break": {
+      "localizations": {
+        "ar": { "stringUnit": { "state": "translated", "value": "إظهار أين كنت بعد الاستراحة" } },
+        "bn": { "stringUnit": { "state": "translated", "value": "বিরতির পরে আপনি কোথায় ছিলেন তা দেখান" } },
+        "es": { "stringUnit": { "state": "translated", "value": "Mostrar dónde estabas después de una pausa" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Afficher où vous en étiez après une pause" } },
+        "hi": { "stringUnit": { "state": "translated", "value": "ब्रेक के बाद दिखाएँ कि आप कहाँ थे" } },
+        "id": { "stringUnit": { "state": "translated", "value": "Tampilkan posisi terakhir Anda setelah jeda" } },
+        "pt": { "stringUnit": { "state": "translated", "value": "Mostrar onde você estava após uma pausa" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "Показывать после перерыва, на чём вы остановились" } },
+        "tr": { "stringUnit": { "state": "translated", "value": "Aradan sonra nerede kaldığınızı göster" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "休息后显示您之前的位置" } }
+      }
+    },
+    "Your last three windows, for a moment, when you come back after ten minutes or more.": {
+      "localizations": {
+        "ar": { "stringUnit": { "state": "translated", "value": "آخر ثلاث نوافذ لك، للحظات، عند عودتك بعد عشر دقائق أو أكثر." } },
+        "bn": { "stringUnit": { "state": "translated", "value": "দশ মিনিট বা তার বেশি পরে ফিরে এলে কিছুক্ষণের জন্য আপনার শেষ তিনটি উইন্ডো।" } },
+        "es": { "stringUnit": { "state": "translated", "value": "Tus tres últimas ventanas, por un momento, cuando vuelves después de diez minutos o más." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Vos trois dernières fenêtres, un instant, quand vous revenez après dix minutes ou plus." } },
+        "hi": { "stringUnit": { "state": "translated", "value": "दस मिनट या उससे अधिक समय बाद लौटने पर, थोड़ी देर के लिए आपकी पिछली तीन विंडो।" } },
+        "id": { "stringUnit": { "state": "translated", "value": "Tiga jendela terakhir Anda, sebentar, saat Anda kembali setelah sepuluh menit atau lebih." } },
+        "pt": { "stringUnit": { "state": "translated", "value": "Suas três últimas janelas, por um momento, quando você volta após dez minutos ou mais." } },
+        "ru": { "stringUnit": { "state": "translated", "value": "Три последних окна ненадолго появляются, когда вы возвращаетесь через десять минут или позже." } },
+        "tr": { "stringUnit": { "state": "translated", "value": "On dakika veya daha uzun süre sonra döndüğünüzde, kısa süreliğine son üç pencereniz." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "离开十分钟或更久后回来时，短暂显示您最近使用的三个窗口。" } }
+      }
+    },
+    "Paused": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "متوقف مؤقتًا"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "বিরতিতে"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En pausa"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En pause"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "रुका हुआ"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dijeda"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Em pausa"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "На паузе"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Duraklatıldı"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已暂停"
+          }
+        }
+      }
+    },
     "Pin App": {
       "localizations": {
         "ar": {

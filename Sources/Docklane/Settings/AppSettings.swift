@@ -47,6 +47,8 @@ final class AppSettings {
     var hoverOpensWindow: Bool { didSet { store(hoverOpensWindow, "hoverOpensWindow") } }
     /// Previews follow their windows closely instead of every 30 seconds.
     var livePreviews: Bool { didSet { store(livePreviews, "livePreviews") } }
+    /// The last windows show for a moment after a break (see `WorkTrail`).
+    var showReturnCard: Bool { didSet { store(showReturnCard, "showReturnCard") } }
     /// Tiles with news stand out until the window is opened (see `Attention`).
     var callForAttention: Bool { didSet { store(callForAttention, "callForAttention") } }
     /// Windows of one app share a tile in the panel.
@@ -110,6 +112,7 @@ final class AppSettings {
             "peekEnabled": true,
             "peekDelay": 0.6,
             "livePreviews": true,
+            "showReturnCard": true,
             "callForAttention": true,
             "groupWindows": true,
             "showAudioIndicator": true,
@@ -143,6 +146,7 @@ final class AppSettings {
         peekEnabled = defaults.bool(forKey: "peekEnabled")
         peekDelay = defaults.double(forKey: "peekDelay")
         livePreviews = defaults.bool(forKey: "livePreviews")
+        showReturnCard = defaults.bool(forKey: "showReturnCard")
         callForAttention = defaults.bool(forKey: "callForAttention")
         groupWindows = defaults.bool(forKey: "groupWindows")
         showAudioIndicator = defaults.bool(forKey: "showAudioIndicator")

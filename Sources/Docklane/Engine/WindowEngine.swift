@@ -87,6 +87,7 @@ final class WindowEngine {
     @ObservationIgnored private var watcher: AppEventWatcher?
     @ObservationIgnored private var timers: [Timer] = []
     @ObservationIgnored private var scanTicks = 0
+    @ObservationIgnored private var trail = WorkTrail()
     @ObservationIgnored private var pendingRefresh: Task<Void, Never>?
     /// Something changed that only matters once a viewer appears (focus moved while nobody
     /// looked); the next viewer refreshes first.
@@ -123,6 +124,7 @@ final class WindowEngine {
             // Changes arrive as events; the scan is a safety net, every 2 s while someone looks
             // at Docklane and every 6 s otherwise.
             repeating(Self.scanInterval) { engine in
+                engine.followTrail()
                 engine.scanTicks += 1
                 guard engine.isAnyoneLooking() || engine.scanTicks % 3 == 0 else { return }
                 engine.refresh()
@@ -139,6 +141,14 @@ final class WindowEngine {
                 }
             },
         ]
+    }
+
+    private func followTrail() {
+        // Any kind of input; the type has no name for it.
+        let idle = CGEventType(rawValue: ~0).map { CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: $0) } ?? 0
+        if let visits = trail.tick(window: focusedWindow, idle: idle, isAway: isPaused, at: Date()) {
+            ReturnCard.shared.welcomeBack(visits)
+        }
     }
 
     // MARK: - Window list
@@ -368,7 +378,9 @@ final class WindowEngine {
         let live = AppSettings.shared.livePreviews && !ProcessInfo.processInfo.isLowPowerModeEnabled
         let stale = (targets ?? windows).filter { window in
             guard let taken = captureDates[window.id] else { return true }
-            let maxAge = live && !window.isMinimized ? captureIntervals[window.id] ?? 0 : Self.thumbnailMaxAge
+            // A window shown live elsewhere is streamed already, and its tile stands still.
+            let interval = holds[window.id] == nil ? captureIntervals[window.id] ?? 0 : CaptureCadence.slowest
+            let maxAge = live && !window.isMinimized ? interval : Self.thumbnailMaxAge
             // Half a tick early: due just after this tick would otherwise wait for the next.
             return now.timeIntervalSince(taken) >= maxAge - CaptureCadence.fastest / 2
         }

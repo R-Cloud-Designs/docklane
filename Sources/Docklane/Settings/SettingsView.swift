@@ -118,6 +118,10 @@ private struct BehaviorSettings: View {
                     .help("Only while the panel is always visible.")
                 Toggle("Only show windows from the current desktop", isOn: $settings.panelCurrentDesktopOnly)
                 Toggle("Click the front window's preview to minimize it", isOn: $settings.minimizeOnFrontClick)
+                Toggle(isOn: $settings.showReturnCard) {
+                    Text("Show where you were after a break")
+                    Text("Your last three windows, for a moment, when you come back after ten minutes or more.")
+                }
             } header: {
                 Text("Panel")
             }
