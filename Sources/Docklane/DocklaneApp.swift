@@ -255,6 +255,5 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         KeyboardPlacer.start()
         WindowRules.start()
         GnomonLink.shared.start()
-        PinScroller.report()
     }
 }

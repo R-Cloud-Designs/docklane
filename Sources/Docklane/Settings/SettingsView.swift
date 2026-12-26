@@ -137,10 +137,6 @@ private struct BehaviorSettings: View {
                         }
                     }
                 }
-                Toggle(isOn: $settings.scrollInPins) {
-                    Text("Scroll in pinned previews")
-                    Text("Scrolls the window without opening it, in apps that allow it.")
-                }
             } header: {
                 Text("Preview")
             }
