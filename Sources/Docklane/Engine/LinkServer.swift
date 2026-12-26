@@ -284,7 +284,8 @@ final class LinkServer {
         guard let peer = LinkPeer(of: fd), admits(peer) else { return refuse(fd, outlet) }
         // What is here already may come from another program that has since turned into this one.
         guard !Self.isWaiting(fd) else { return refuse(fd, outlet, "wait for ready") }
-        linkLog.info("a program was let in: \(peer.name, privacy: .public)")
+        // Not `info`: macOS drops that after minutes.
+        linkLog.notice("a program was let in: \(peer.name, privacy: .public)")
         outlet.put(.ready)
         var lines = LinkLines()
         var buffer = [UInt8](repeating: 0, count: 4096)
