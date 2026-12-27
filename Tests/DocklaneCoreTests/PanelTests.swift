@@ -100,6 +100,40 @@ final class PanelTests: XCTestCase {
         XCTAssertEqual(pin.frame, home)
     }
 
+    func testPinsOfAScreenThatIsGoneComeToTheOneThatIsThere() async throws {
+        let pins = [try pin(900_001), try pin(900_002)]
+        for pin in pins { pin.setFrameOrigin(CGPoint(x: area.maxX + 5000, y: area.maxY + 5000)) }
+        // One of them is on its way when the screen goes.
+        LivePins.shared.makeRoom(for: [pins[0].frame], beside: [])
+        NotificationCenter.default.post(name: NSApplication.didChangeScreenParametersNotification, object: NSApp)
+        try await wait(0.5)
+        for pin in pins { XCTAssertTrue(area.contains(pin.frame) && pin.isVisible, "\(pin.frame)") }
+        XCTAssertFalse(pins[0].frame.intersects(pins[1].frame), "\(pins.map(\.frame))")
+    }
+
+    func testAPinRecordsNothingWhileTheScreenIsLockedOrAsleep() async throws {
+        defer { WindowEngine.shared.isPaused = false }
+        let pin = try pin(900_001), home = pin.frame
+        XCTAssertTrue(pin.isLive)
+        for _ in 0..<3 {
+            WindowEngine.shared.isPaused = true
+            try await wait(0.1)
+            XCTAssertFalse(pin.isLive)
+            XCTAssertTrue(pin.isVisible)
+            WindowEngine.shared.isPaused = false
+            try await wait(0.1)
+            XCTAssertTrue(pin.isLive)
+        }
+        XCTAssertEqual(pin.frame, home)
+        // Closed while locked: it does not start again.
+        WindowEngine.shared.isPaused = true
+        try await wait(0.1)
+        LivePins.shared.windowsChanged([])
+        WindowEngine.shared.isPaused = false
+        try await wait(0.1)
+        XCTAssertFalse(pin.isLive)
+    }
+
     func testTheCardAfterABreakShowsAndLeaves() async throws {
         let rows = (1...3).map { ReturnView.Row(window: window(WindowNumber($0)), last: Date(timeIntervalSinceNow: -900)) }
         let screen = try XCTUnwrap(NSScreen.main), card = ReturnCard.shared

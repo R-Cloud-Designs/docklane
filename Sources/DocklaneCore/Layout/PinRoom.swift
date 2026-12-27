@@ -19,7 +19,10 @@ public struct PinRoom {
     public mutating func origin(for frame: CGRect, avoiding work: [CGRect], beside others: [CGRect], in area: CGRect) -> CGPoint? {
         let now = target(of: frame)
         var own = CGRect(origin: home ?? now.origin, size: frame.size)
-        if !area.intersects(own) { own.origin = Self.inside(area, own) } // its screen is gone
+        if !area.intersects(own) { // its screen is gone
+            own.origin = Self.inside(area, own)
+            if others.contains(where: { $0.intersects(own) }) { own.origin = Self.place(for: own, avoiding: others, in: area) ?? own.origin }
+        }
         let isFree = { (place: CGRect) in !work.contains { $0.intersects(place) } }
         if isFree(own) {
             home = nil

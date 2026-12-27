@@ -99,7 +99,8 @@ final class WindowEngine {
     /// looked); the next viewer refreshes first.
     @ObservationIgnored private var needsRefresh = false
     @ObservationIgnored private var pendingMemoryRelief: Task<Void, Never>?
-    @ObservationIgnored private var isPaused = false
+    /// The screen is locked or off, or another user has it.
+    var isPaused = false
     /// The screen is on again, but still locked.
     @ObservationIgnored private var isWaitingForUnlock = false
     @ObservationIgnored private var isStarted = false

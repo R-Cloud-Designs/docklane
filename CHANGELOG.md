@@ -92,6 +92,7 @@ All notable changes to Docklane are listed here. The format follows
 - Switching again within a moment of a switch could bring the previous window back, because the
   earlier switch's focus check pulled its own window over the new one
 - Pinned live previews of blurred apps are blurred too
+- Pinned live previews record nothing while the screen is locked or off, and start fresh after it
 - Ending a drag of a pinned live preview no longer switches to its window
 - Swapping the Show/Hide and navigation shortcuts no longer turns both off
 - Choosing an app without windows that has just quit hands focus back to the app you were in

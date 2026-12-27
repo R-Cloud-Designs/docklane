@@ -89,6 +89,15 @@ final class LivePinPanel: NSPanel {
     private var isInUse = false
     /// It lies over a window that must stay free, and there is no other place.
     private var isInTheWay = false
+    /// The screen is locked or off: nobody looks. macOS may end the recording then and not say so.
+    private var isUnseen = false
+    /// Its window is recorded for it.
+    private(set) var isLive = false {
+        didSet {
+            guard isLive != oldValue else { return }
+            if isLive { picture?.start() } else { picture?.stop() }
+        }
+    }
     /// Nil until it was shown or hidden once.
     private var isAway: Bool?
     private var room = PinRoom()
@@ -183,10 +192,10 @@ final class LivePinPanel: NSPanel {
     func applyVisibility() {
         guard !isClosed else { return }
         let id = window.id
-        isInUse = withObservationTracking {
+        (isUnseen, isInUse) = withObservationTracking {
             let engine = WindowEngine.shared
             // The window in use stays the same on a desktop where it does not show.
-            return engine.focusedWindow == id && engine.windows.first { $0.id == id }?.isOnScreen == true
+            return (engine.isPaused, engine.focusedWindow == id && engine.windows.first { $0.id == id }?.isOnScreen == true)
         } onChange: { [weak self] in
             Task { @MainActor in self?.applyVisibility() }
         }
@@ -196,9 +205,9 @@ final class LivePinPanel: NSPanel {
     /// Nothing is captured for it while it is away.
     private func show() {
         let goes = isInUse || isInTheWay
+        isLive = !goes && !isUnseen
         guard goes != isAway else { return }
         isAway = goes
-        if goes { picture?.stop() } else { picture?.start() }
         ignoresMouseEvents = goes
         if !goes && !isVisible {
             alphaValue = 0
@@ -244,7 +253,7 @@ final class LivePinPanel: NSPanel {
 
     override func close() {
         isClosed = true
-        picture?.stop()
+        isLive = false
         super.close()
         onClose()
     }

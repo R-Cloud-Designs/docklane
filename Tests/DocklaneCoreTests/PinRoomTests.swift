@@ -69,6 +69,14 @@ final class PinRoomTests: XCTestCase {
         room = PinRoom()
         let place = room.origin(for: frame, avoiding: [CGRect(x: 1400, y: 0, width: 400, height: 1100)], beside: [], in: area)
         XCTAssertEqual(place?.x, 1064)
+        // Another pin stands where it would come.
+        room = PinRoom()
+        let other = CGRect(x: 1464, y: 884, width: 320, height: 200)
+        let free = room.origin(for: frame, avoiding: [], beside: [other], in: area)!
+        XCTAssertFalse(other.intersects(CGRect(origin: free, size: frame.size)), "\(free)")
+        frame.origin = free
+        room.arrived(at: free)
+        XCTAssertEqual(room.origin(for: frame, avoiding: [], beside: [other], in: area), free, "it stays there")
     }
 
     func testACardIsNoSheetAsLargeAsTheScreen() {
