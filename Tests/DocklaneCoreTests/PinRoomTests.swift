@@ -47,6 +47,16 @@ final class PinRoomTests: XCTestCase {
         XCTAssertEqual(room.origin(for: pin, avoiding: [CGRect(x: 900, y: 0, width: 900, height: 600)], beside: [other], in: area)?.x, 16)
     }
 
+    func testACardIsNoSheetAsLargeAsTheScreen() {
+        let screens = [CGSize(width: 1800, height: 1169), CGSize(width: 1200, height: 900)]
+        func isCard(_ width: CGFloat, _ height: CGFloat) -> Bool { WindowFilter.isCard(CGSize(width: width, height: height), on: screens) }
+        XCTAssertTrue(isCard(700, 420))
+        XCTAssertTrue(isCard(400, 1000), "tall, not wide")
+        XCTAssertFalse(isCard(1800, 1130), "a see-through sheet")
+        XCTAssertFalse(isCard(1200, 860), "on the other screen")
+        XCTAssertFalse(isCard(95, 24), "in the menu bar")
+    }
+
     func testThereIsNoPlaceBesideAWindowThatFillsTheScreen() {
         XCTAssertNil(PinRoom.place(for: pin, avoiding: [area], in: area))
         XCTAssertNil(PinRoom.place(for: pin, avoiding: [], in: CGRect(x: 0, y: 0, width: 300, height: 1100)))

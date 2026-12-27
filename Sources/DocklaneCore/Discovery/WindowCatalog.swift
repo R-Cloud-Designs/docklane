@@ -55,6 +55,12 @@ public enum WindowFilter {
         return record.isOnScreen || !record.title.isEmpty
     }
 
+    /// Menu bar items and the like are too small. One about as large as a screen is a see-through sheet to draw
+    /// on; nothing tells from outside that it is empty.
+    static func isCard(_ size: CGSize, on screens: [CGSize]) -> Bool {
+        min(size.width, size.height) >= 60 && !screens.contains { size.width >= $0.width * 0.8 && size.height >= $0.height * 0.8 }
+    }
+
     /// Final pass once spaces and minimized state are known. Drops
     /// - ghosts: off-screen, not minimized and on no space (`located` lists the windows that
     ///   are on one; nil when that is unknown, then nothing is dropped as a ghost),
@@ -97,11 +103,11 @@ public enum WindowCatalog {
         return windows.sorted { rank[$0.id] ?? .max < rank[$1.id] ?? .max }
     }
 
-    /// What `pids` show on the screen now, on any level, front to back. Menu bar items and the like are too small.
-    public static func shown(by pids: Set<pid_t>) -> [CGRect] {
+    /// What `pids` show on the screen now, on any level, front to back.
+    public static func shown(by pids: Set<pid_t>, on screens: [CGSize]) -> [CGRect] {
         let infos = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
         return infos.compactMap(WindowRecord.init)
-            .filter { pids.contains($0.pid) && $0.alpha > 0 && min($0.bounds.width, $0.bounds.height) >= 60 }.map(\.bounds)
+            .filter { pids.contains($0.pid) && $0.alpha > 0 && WindowFilter.isCard($0.bounds.size, on: screens) }.map(\.bounds)
     }
 
     /// `knownMinimized`: windows that were minimized at the last snapshot; an app that

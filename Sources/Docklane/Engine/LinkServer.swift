@@ -87,7 +87,7 @@ final class GnomonLink {
     private func questionFrames() -> [CGRect] {
         let apps = marks.appsThatAsk.flatMap(NSRunningApplication.runningApplications(withBundleIdentifier:))
         guard !apps.isEmpty, let height = NSScreen.screens.first?.frame.height else { return [] }
-        return WindowCatalog.shown(by: Set(apps.map(\.processIdentifier)))
+        return WindowCatalog.shown(by: Set(apps.map(\.processIdentifier)), on: NSScreen.screens.map(\.frame.size))
             .map { CGRect(x: $0.minX, y: height - $0.maxY, width: $0.width, height: $0.height) }
     }
 
