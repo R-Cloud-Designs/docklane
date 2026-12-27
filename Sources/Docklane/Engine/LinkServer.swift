@@ -18,6 +18,10 @@ final class GnomonLink {
         didSet {
             read.removeAll { !marks.contains($0) }
             seen.removeAll { !marks.contains($0) }
+            if isAskedElsewhere {
+                ReturnCard.shared.hide()
+                PeekController.shared.hide()
+            }
             answers.removeAll { !marks.asks($0.key, client: $0.client) }
             if let focused = WindowEngine.shared.focusedWindow { opened(focused, isNew: false) }
         }
@@ -72,10 +76,19 @@ final class GnomonLink {
         }
     }
 
-    /// Where a linked app is at work on the screen now.
+    var isAskedElsewhere: Bool { !marks.appsThatAsk.isEmpty }
+
+    /// Where a linked app is at work on the screen now, and where it asks.
     func workFrames() -> [CGRect] {
         WindowEngine.shared.windows.filter { $0.isOnScreen && mark(for: [$0], badgeCarriers: [])?.isTask == true }
-            .map(WindowActions.cocoaFrame(of:))
+            .map(WindowActions.cocoaFrame(of:)) + questionFrames()
+    }
+
+    private func questionFrames() -> [CGRect] {
+        let apps = marks.appsThatAsk.flatMap(NSRunningApplication.runningApplications(withBundleIdentifier:))
+        guard !apps.isEmpty, let height = NSScreen.screens.first?.frame.height else { return [] }
+        return WindowCatalog.shown(by: Set(apps.map(\.processIdentifier)))
+            .map { CGRect(x: $0.minX, y: height - $0.maxY, width: $0.width, height: $0.height) }
     }
 
     private var openWindows: Set<WindowNumber> { Set(WindowEngine.shared.windows.map(\.id)) }

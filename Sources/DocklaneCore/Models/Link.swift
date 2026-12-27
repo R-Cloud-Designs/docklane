@@ -124,6 +124,9 @@ public struct LinkMarks: Equatable, Sendable {
 
     public func contains(_ mark: LinkMark) -> Bool { byClient.values.contains { $0.contains(mark) } }
 
+    /// The apps that show a question on the screen themselves now. Nothing of Docklane may come over it.
+    public var appsThatAsk: Set<String> { Set(byClient.values.joined().filter { $0.isQuiet && $0.id == nil }.compactMap(\.bundle)) }
+
     /// Bundle ids of the apps, not windows, with something the user must see: it calls, or can be
     /// stopped. `open`: the windows there are; nil when all are.
     public func callingApps(open: Set<WindowNumber>? = nil) -> Set<String> {

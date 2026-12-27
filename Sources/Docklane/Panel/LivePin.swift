@@ -12,6 +12,7 @@ final class LivePins {
     private var pins: [WindowNumber: LivePinPanel] = [:]
     static let maximum = 4
     private var isWatching = false
+    private var nextLook: Task<Void, Never>?
 
     private init() {}
 
@@ -47,6 +48,14 @@ final class LivePins {
             }
         }
         let panels = NSApp.windows.filter { $0 is DockPanel && $0.isVisible }.map(\.frame)
+        // The question comes on the screen after its mark, and can move.
+        nextLook?.cancel()
+        if GnomonLink.shared.isAskedElsewhere {
+            nextLook = Task { [weak self] in
+                try? await Task.sleep(for: .seconds(1))
+                if !Task.isCancelled { self?.makeRoom() }
+            }
+        }
         for (id, pin) in pins { pin.makeRoom(for: work, beside: panels + pins.filter { $0.key != id }.map(\.value.frame)) }
     }
 

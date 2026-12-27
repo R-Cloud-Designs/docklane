@@ -137,6 +137,7 @@ final class LinkTests: XCTestCase {
         let seen = steps.map { step -> Bool in
             task.set(marks(step), client: 1)
             let mark = task.mark(for: [window(7, "web")], badgeCarriers: [], open: [7])
+            XCTAssertEqual(task.appsThatAsk, mark?.isQuiet == true ? ["gnomon"] : [], "the app with the card, not the page")
             XCTAssertEqual(mark?.isTask, mark?.holdsWindow)
             return mark?.isTask == true
         }

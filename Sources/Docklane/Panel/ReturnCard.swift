@@ -13,10 +13,11 @@ final class ReturnCard {
 
     private init() {}
 
-    /// Not over a film, a call or a presentation: sitting still there was no break.
+    /// Not over a film, a call or a presentation: sitting still there was no break. Nor over a question.
     func welcomeBack(_ visits: [WorkTrail.Visit]) {
         let engine = WindowEngine.shared
         guard AppSettings.shared.showReturnCard, AudioActivity.playingBundleIDs().isEmpty, !AudioActivity.isInCall(),
+              !GnomonLink.shared.isAskedElsewhere,
               !engine.spaces.contains(where: { $0.isShown && $0.isFullScreen }),
               let screen = NSScreen.main else { return }
         let rows = visits.compactMap { visit in
@@ -61,7 +62,7 @@ final class ReturnCard {
         }
     }
 
-    private func hide() {
+    func hide() {
         leaving?.cancel()
         guard let panel else { return }
         self.panel = nil

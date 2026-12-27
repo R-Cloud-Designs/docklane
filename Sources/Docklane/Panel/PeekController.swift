@@ -59,7 +59,7 @@ final class PeekController {
     }
 
     func hoverBegan(_ window: DockWindow) {
-        guard AppSettings.shared.peekEnabled else { return }
+        guard AppSettings.shared.peekEnabled, !GnomonLink.shared.isAskedElsewhere else { return }
         watchContextMenus()
         // The end of a menu is not always reported; no preview would ever open again.
         if menuIsOpen, RunLoop.main.currentMode != .eventTracking { menuIsOpen = false }

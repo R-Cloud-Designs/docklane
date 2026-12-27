@@ -97,6 +97,13 @@ public enum WindowCatalog {
         return windows.sorted { rank[$0.id] ?? .max < rank[$1.id] ?? .max }
     }
 
+    /// What `pids` show on the screen now, on any level, front to back. Menu bar items and the like are too small.
+    public static func shown(by pids: Set<pid_t>) -> [CGRect] {
+        let infos = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+        return infos.compactMap(WindowRecord.init)
+            .filter { pids.contains($0.pid) && $0.alpha > 0 && min($0.bounds.width, $0.bounds.height) >= 60 }.map(\.bounds)
+    }
+
     /// `knownMinimized`: windows that were minimized at the last snapshot; an app that
     /// doesn't answer this time keeps that state instead of its windows jumping around.
     public static func snapshot(knownMinimized: Set<WindowNumber> = []) -> Snapshot {
