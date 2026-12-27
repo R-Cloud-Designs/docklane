@@ -10,11 +10,19 @@ final class PinRoomTests: XCTestCase {
         let low = try XCTUnwrap(PinRoom.place(for: pin, avoiding: [CGRect(x: 900, y: 0, width: 900, height: 600)], in: area))
         XCTAssertEqual(low.x, 1464, "straight up is nearer than the other side")
         XCTAssertTrue((600...616).contains(low.y))
-        // The whole right half: the left side is left, above what stands there.
-        let taken = [CGRect(x: 900, y: 0, width: 900, height: 1100), CGRect(x: 0, y: 0, width: 200, height: 500)]
+        // No room between the two: the left side is left, above what stands there.
+        let taken = [CGRect(x: 500, y: 0, width: 1300, height: 1100), CGRect(x: 0, y: 0, width: 200, height: 500)]
         let left = try XCTUnwrap(PinRoom.place(for: pin, avoiding: taken, in: area))
-        XCTAssertEqual(left.x, 16)
+        XCTAssertTrue((16...164).contains(left.x))
         XCTAssertTrue((500...516).contains(left.y))
+    }
+
+    func testAPinGoesBetweenThePanelAndTheWindow() {
+        // The panel fills the left side, the window the right side.
+        let panel = CGRect(x: 0, y: 0, width: 241, height: 1100), window = CGRect(x: 1013, y: 0, width: 787, height: 1100)
+        XCTAssertEqual(PinRoom.place(for: pin, avoiding: [window, panel], in: area), CGPoint(x: 677, y: 16), "beside the window")
+        let wide = CGRect(x: 570, y: 0, width: 1230, height: 1100)
+        XCTAssertNil(PinRoom.place(for: pin, avoiding: [wide, panel], in: area), "too narrow")
     }
 
     func testAPinGoesBackToItsOwnPlaceAlsoWhenTheWorkStartsAgainOnTheWay() {
@@ -44,7 +52,8 @@ final class PinRoomTests: XCTestCase {
         XCTAssertEqual(room.origin(for: pin, avoiding: [], beside: [], in: area), pin.origin)
         // Another pin stands above it: not on top of that one.
         let other = CGRect(x: 1464, y: 600, width: 320, height: 400)
-        XCTAssertEqual(room.origin(for: pin, avoiding: [CGRect(x: 900, y: 0, width: 900, height: 600)], beside: [other], in: area)?.x, 16)
+        XCTAssertEqual(room.origin(for: pin, avoiding: [CGRect(x: 900, y: 0, width: 900, height: 600)], beside: [other], in: area)?.x, 1128,
+                       "above the window, beside the other pin")
     }
 
     func testACardIsNoSheetAsLargeAsTheScreen() {

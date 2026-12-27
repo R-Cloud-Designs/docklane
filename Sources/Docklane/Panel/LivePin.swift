@@ -161,7 +161,8 @@ final class LivePinPanel: NSPanel {
         guard origin != frame.origin else { return room.arrived(at: origin) }
         NSAnimationContext.runAnimationGroup { context in
             context.duration = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? 0 : 0.22
-            animator().setFrame(CGRect(origin: origin, size: frame.size), display: true)
+            // The animator is a stand-in, no LivePinPanel: a direct call of the override above crashes.
+            (self as NSWindow).animator().setFrame(CGRect(origin: origin, size: frame.size), display: true)
         } completionHandler: { [weak self] in
             MainActor.assumeIsolated { self?.room.arrived(at: origin) }
         }
