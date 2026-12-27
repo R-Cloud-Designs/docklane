@@ -8,7 +8,7 @@ final class ReturnCard {
     static let shared = ReturnCard()
 
     private static let time: Duration = .seconds(12)
-    private var panel: NSPanel?
+    private(set) var panel: NSPanel?
     private var leaving: Task<Void, Never>?
 
     private init() {}
@@ -27,7 +27,7 @@ final class ReturnCard {
         show(Array(rows), on: screen)
     }
 
-    private func show(_ rows: [ReturnView.Row], on screen: NSScreen) {
+    func show(_ rows: [ReturnView.Row], on screen: NSScreen) {
         panel?.orderOut(nil)
         let view = NSHostingView(rootView: ReturnView(rows: rows) { [weak self] window in
             WindowFocuser.focus(window)

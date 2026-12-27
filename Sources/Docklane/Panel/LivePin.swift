@@ -9,12 +9,17 @@ import DocklaneCore
 final class LivePins {
     static let shared = LivePins()
 
-    private var pins: [WindowNumber: LivePinPanel] = [:]
+    private(set) var pins: [WindowNumber: LivePinPanel] = [:]
     static let maximum = 4
     private var isWatching = false
     private var nextLook: Task<Void, Never>?
 
-    private init() {}
+    private init() {
+        // A pin on a screen that is gone comes to one that is there.
+        NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.makeRoom() }
+        }
+    }
 
     func isPinned(_ window: DockWindow) -> Bool { pins[window.id] != nil }
 
@@ -56,7 +61,11 @@ final class LivePins {
                 if !Task.isCancelled { self?.makeRoom() }
             }
         }
-        for (id, pin) in pins { pin.makeRoom(for: work, beside: panels + pins.filter { $0.key != id }.map(\.value.frame)) }
+        makeRoom(for: work, beside: panels)
+    }
+
+    func makeRoom(for work: [CGRect], beside panels: [CGRect]) {
+        for (id, pin) in pins { pin.makeRoom(for: work, beside: panels + pins.filter { $0.key != id }.map(\.value.target)) }
     }
 
     /// Drops pins whose window is gone.
@@ -144,6 +153,9 @@ final class LivePinPanel: NSPanel {
         super.setFrame(frame, display: display)
         if !inLiveResize { picture?.resize(to: pixels) }
     }
+
+    /// Where it stands once it has arrived.
+    var target: CGRect { room.target(of: frame) }
 
     func makeRoom(for work: [CGRect], beside others: [CGRect]) {
         guard !isClosed, dragStart == nil else { return }

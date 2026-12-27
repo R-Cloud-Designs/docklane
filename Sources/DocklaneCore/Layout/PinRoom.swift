@@ -11,16 +11,20 @@ public struct PinRoom {
 
     public init() {}
 
+    /// Where it stands once it has arrived.
+    public func target(of frame: CGRect) -> CGRect { CGRect(origin: goal ?? frame.origin, size: frame.size) }
+
     /// Where the pin belongs now: its own place when that is free of `work`. Nil when it is in the way
     /// and there is no other place.
     public mutating func origin(for frame: CGRect, avoiding work: [CGRect], beside others: [CGRect], in area: CGRect) -> CGPoint? {
-        let now = CGRect(origin: goal ?? frame.origin, size: frame.size)
-        let own = CGRect(origin: home ?? now.origin, size: frame.size)
+        let now = target(of: frame)
+        var own = CGRect(origin: home ?? now.origin, size: frame.size)
+        if !area.intersects(own) { own.origin = Self.inside(area, own) } // its screen is gone
         let isFree = { (place: CGRect) in !work.contains { $0.intersects(place) } }
         if isFree(own) {
             home = nil
             goal = own.origin
-        } else if !isFree(now) {
+        } else if !isFree(now) || !area.intersects(now) {
             guard let place = Self.place(for: own, avoiding: work + others, in: area) else { return nil }
             home = own.origin
             goal = place
@@ -43,6 +47,11 @@ public struct PinRoom {
             .flatMap { x in rows.map { CGPoint(x: x, y: $0) } }
             .filter { spot in !taken.contains { $0.intersects(CGRect(origin: spot, size: pin.size)) } }
             .min { distance($0, pin.origin) < distance($1, pin.origin) }
+    }
+
+    private static func inside(_ area: CGRect, _ pin: CGRect) -> CGPoint {
+        CGPoint(x: max(area.minX + margin, min(pin.minX, area.maxX - margin - pin.width)),
+                y: max(area.minY + margin, min(pin.minY, area.maxY - margin - pin.height)))
     }
 
     private static func distance(_ a: CGPoint, _ b: CGPoint) -> CGFloat { hypot(a.x - b.x, a.y - b.y) }

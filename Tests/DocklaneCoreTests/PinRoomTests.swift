@@ -56,6 +56,21 @@ final class PinRoomTests: XCTestCase {
                        "above the window, beside the other pin")
     }
 
+    func testAPinOfAScreenThatIsGoneComesToTheOneThatIsThere() {
+        var room = PinRoom(), frame = CGRect(x: 3400, y: 900, width: 320, height: 200)
+        let second = CGRect(x: 1800, y: 0, width: 1920, height: 1100)
+        let aside = room.origin(for: frame, avoiding: [frame], beside: [], in: second)!
+        frame.origin = aside
+        room.arrived(at: aside)
+        // The second screen goes away, then the work ends: home is on no screen.
+        XCTAssertEqual(room.origin(for: frame, avoiding: [], beside: [], in: area), CGPoint(x: 1464, y: 884))
+        XCTAssertNil(room.home)
+        // At work on the screen that is left, just where it would come.
+        room = PinRoom()
+        let place = room.origin(for: frame, avoiding: [CGRect(x: 1400, y: 0, width: 400, height: 1100)], beside: [], in: area)
+        XCTAssertEqual(place?.x, 1064)
+    }
+
     func testACardIsNoSheetAsLargeAsTheScreen() {
         let screens = [CGSize(width: 1800, height: 1169), CGSize(width: 1200, height: 900)]
         func isCard(_ width: CGFloat, _ height: CGFloat) -> Bool { WindowFilter.isCard(CGSize(width: width, height: height), on: screens) }

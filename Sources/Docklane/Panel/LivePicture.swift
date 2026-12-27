@@ -67,7 +67,8 @@ final class LivePicture: NSView {
     }
 
     func start() {
-        guard work == nil else { return }
+        // Without the permission macOS would ask for it at every try.
+        guard work == nil, Permissions.screenRecording else { return }
         WindowEngine.shared.holdTile(of: subject.id)
         hasFrames = false
         work = Task {

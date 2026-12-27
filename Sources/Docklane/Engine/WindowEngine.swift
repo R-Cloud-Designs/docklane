@@ -100,6 +100,8 @@ final class WindowEngine {
     @ObservationIgnored private var needsRefresh = false
     @ObservationIgnored private var pendingMemoryRelief: Task<Void, Never>?
     @ObservationIgnored private var isPaused = false
+    /// The screen is on again, but still locked.
+    @ObservationIgnored private var isWaitingForUnlock = false
     @ObservationIgnored private var isStarted = false
 
     private static let memoryKey = "layoutMemory"
@@ -130,6 +132,7 @@ final class WindowEngine {
             // Changes arrive as events; the scan is a safety net, every 2 s while someone looks
             // at Docklane and every 6 s otherwise.
             repeating(Self.scanInterval) { engine in
+                if engine.isWaitingForUnlock { engine.resume() }
                 engine.followTrail()
                 engine.scanTicks += 1
                 guard engine.isAnyoneLooking() || engine.scanTicks % 3 == 0 else { return }
@@ -594,7 +597,7 @@ final class WindowEngine {
             MainActor.assumeIsolated { self?.isPaused = true }
         }
         distributed.addObserver(forName: Notification.Name("com.apple.screenIsUnlocked"), object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.resume() }
+            MainActor.assumeIsolated { self?.resume(isLocked: false) }
         }
     }
 
@@ -605,10 +608,15 @@ final class WindowEngine {
         refresh()
     }
 
-    private func resume() {
+    /// Not behind the lock screen: the user comes back when the password is in.
+    private func resume(isLocked: Bool = WindowEngine.isLocked) {
+        isWaitingForUnlock = isLocked
+        guard !isLocked else { return }
         isPaused = false
         refresh()
     }
+
+    private static var isLocked: Bool { (CGSessionCopyCurrentDictionary() as? [String: Any])?["CGSSessionScreenIsLocked"] as? Bool ?? false }
 
     private func repeating(_ interval: TimeInterval, _ action: @escaping @MainActor (WindowEngine) -> Void) -> Timer {
         let timer = Timer(timeInterval: interval, repeats: true) { [weak self] _ in
