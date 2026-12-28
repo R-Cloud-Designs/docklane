@@ -111,6 +111,36 @@ final class PanelTests: XCTestCase {
         XCTAssertFalse(pins[0].frame.intersects(pins[1].frame), "\(pins.map(\.frame))")
     }
 
+    func testPinsComeBackAfterARestart() async throws {
+        let pins = [try pin(900_001), try pin(900_002)]
+        let place = CGRect(x: area.minX + 40, y: area.minY + 40, width: 240, height: 160)
+        pins[0].setFrame(place, display: true)
+        // One makes room when Docklane ends: its own place counts.
+        LivePins.shared.makeRoom(for: [place], beside: [])
+        XCTAssertEqual(pins[0].home.origin, place.origin)
+        LivePins.shared.toggle(window(900_003))
+        let kept = UserDefaults.standard.data(forKey: "pins")
+        LivePins.shared.windowsChanged([])
+        XCTAssertTrue(LivePins.shared.pins.isEmpty)
+        UserDefaults.standard.set(kept, forKey: "pins")
+
+        LivePins.shared.restore(among: [window(900_001), window(900_003)])
+        XCTAssertEqual(Set(LivePins.shared.pins.keys), [900_001, 900_003], "the window of the other one closed meanwhile")
+        let back = try XCTUnwrap(LivePins.shared.pins[900_001])
+        XCTAssertEqual(back.frame.origin, place.origin)
+        XCTAssertEqual(back.frame.width, 240)
+        try await wait(0.3)
+        XCTAssertTrue(back.isVisible && back.isLive)
+        LivePins.shared.windowsChanged([])
+        LivePins.shared.restore(among: [window(900_001)])
+        XCTAssertTrue(LivePins.shared.pins.isEmpty, "one that was closed stays closed")
+    }
+
+    func testTheCardNamesOnlyTheAppOfAPrivateWindow() {
+        XCTAssertEqual(ReturnView.Row(window: window(1), last: Date(), hidesTitle: true).name, "Puzzles")
+        XCTAssertEqual(ReturnView.Row(window: window(1), last: Date()).name, "Box 1")
+    }
+
     func testAPinRecordsNothingWhileTheScreenIsLockedOrAsleep() async throws {
         defer { WindowEngine.shared.isPaused = false }
         let pin = try pin(900_001), home = pin.frame

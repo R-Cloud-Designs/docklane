@@ -20,10 +20,15 @@ final class ReturnCard {
               !GnomonLink.shared.isAskedElsewhere,
               !engine.spaces.contains(where: { $0.isShown && $0.isFullScreen }),
               let screen = NSScreen.main else { return }
+        let isPrivate = GnomonLink.shared.learnPrivacy().isPrivate
         let rows = visits.compactMap { visit in
-            engine.windows.first { $0.id == visit.window }.map { ReturnView.Row(window: $0, last: visit.last) }
+            engine.windows.first { $0.id == visit.window }.map {
+                ReturnView.Row(window: $0, last: visit.last,
+                               hidesTitle: isPrivate[$0.id] == true || AppSettings.shared.isPrivate($0.bundleID))
+            }
         }.prefix(3)
         guard !rows.isEmpty else { return }
+        linkLog.notice("the card after a break shows")
         show(Array(rows), on: screen)
     }
 
@@ -97,7 +102,10 @@ struct ReturnView: View {
     struct Row: Identifiable {
         let window: DockWindow
         let last: Date
+        /// A private browser window, or a blurred app: the card names only the app.
+        var hidesTitle = false
         var id: WindowNumber { window.id }
+        @MainActor var name: String { hidesTitle ? window.appName : WindowEngine.shared.label(for: window) ?? window.displayTitle }
     }
 
     let rows: [Row]
@@ -132,8 +140,7 @@ struct ReturnView: View {
             if let icon = AppIcons.icon(for: window.pid) {
                 Image(nsImage: icon).resizable().frame(width: 24, height: 24)
             }
-            Text(verbatim: AppSettings.shared.isPrivate(window.bundleID) ? window.appName
-                : WindowEngine.shared.label(for: window) ?? window.displayTitle)
+            Text(verbatim: row.name)
                 .font(.system(size: 13))
                 .lineLimit(1)
             Spacer(minLength: 8)

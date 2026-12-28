@@ -2,11 +2,23 @@ import AppKit
 import DocklaneCore
 import SwiftUI
 
+/// In the last five minutes, see `CrashCount`.
+nonisolated(unsafe) private var badEnds = 0
+
 @main
 private enum Main {
     static func main() {
         // Before the first line that anything prints.
         if (0...2).contains(where: LinkPeer.isNamedConnection) { exit(1) }
+        if LoginItem.isWatched {
+            // Counted before anything can crash. Again and again: macOS would start it for ever.
+            badEnds = CrashCount.started(in: .standard)
+            guard badEnds < LoginItem.maximumBadEnds else {
+                linkLog.error("too many bad ends, Docklane stays closed")
+                CrashCount.ended(in: .standard)
+                exit(0)
+            }
+        }
         DocklaneApp.main()
     }
 }
@@ -197,9 +209,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let permissionsWindow = PermissionsWindow()
     private let clearance = WindowClearance()
     private var permissionTimer: Timer?
+    private var termination: DispatchSourceSignal?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
+        // macOS says so when the agent goes, and the installer: borrowed windows go back first.
+        signal(SIGTERM, SIG_IGN)
+        let termination = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
+        termination.setEventHandler { MainActor.assumeIsolated { NSApp.terminate(nil) } }
+        termination.resume()
+        self.termination = termination
+        if LoginItem.isWatched {
+            LoginItem.endOthers()
+            return begin()
+        }
+        Task { if await LoginItem.handsOver() { NSApp.terminate(nil) } else { begin() } }
+    }
+
+    private func begin() {
+        if !LoginItem.isWatched { badEnds = CrashCount.started(in: .standard) }
+        linkLog.notice("start, watched by macOS: \(LoginItem.isWatched, privacy: .public), bad ends in five minutes: \(badEnds, privacy: .public)")
         if Permissions.allGranted {
             start()
         } else {
@@ -209,7 +238,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    func applicationWillTerminate(_ notification: Notification) { WindowLoan.shared.endNow() }
+    func applicationWillTerminate(_ notification: Notification) {
+        WindowLoan.shared.endNow()
+        CrashCount.ended(in: .standard)
+    }
 
     private func waitForPermissions() {
         permissionTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
@@ -248,6 +280,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         engine.isAnyoneLooking = { panels.isAnyPanelVisible || WindowSwitcher.shared.isOpen || DesktopSwitcher.shared.isOpen }
         panels.onLayoutChanged = { [weak self] in self?.clearance.enforceSoon() }
         engine.start()
+        // Not after two crashes in a short time: a pin could be the reason.
+        if badEnds < 2 { LivePins.shared.restore(among: engine.windows) }
         panels.start()
         WindowSwitcher.shared.start()
         DesktopSwitcher.shared.start()

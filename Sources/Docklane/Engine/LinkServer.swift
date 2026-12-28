@@ -67,17 +67,26 @@ final class GnomonLink {
     /// is slow, and a window never changes from one to the other.
     @ObservationIgnored private var privacy: [WindowNumber: Bool] = [:]
 
-    private func learnPrivacy() -> LinkPrivacy {
+    /// The last count in the log.
+    @ObservationIgnored private var browserCount = ""
+
+    func learnPrivacy() -> LinkPrivacy {
         let browsers = WindowEngine.shared.windows.filter { BrowserPrivacy.isBrowser($0.appName) }
         privacy = privacy.filter { known in browsers.contains { $0.id == known.key } }
         for window in browsers where window.isOnScreen {
             let title = AccessibilityInspector.element(for: window.id, pid: window.pid).flatMap { AccessibilityInspector.string($0, kAXTitleAttribute) }
             if let isPrivate = BrowserPrivacy.isPrivate(window, voiceOverTitle: title) { privacy[window.id] = isPrivate }
         }
-        return LinkPrivacy(isPrivate: privacy,
+        let result = LinkPrivacy(isPrivate: privacy,
                            blurred: Dictionary(AppSettings.shared.privateApps.map { ($0, PinnedApp(bundleID: $0)?.name ?? "") },
                                                uniquingKeysWith: { first, _ in first }),
                            webApps: BrowserPrivacy.webApps)
+        let count = result.count(of: browsers)
+        if count != browserCount {
+            browserCount = count
+            linkLog.notice("browsers: \(count, privacy: .public)")
+        }
+        return result
     }
 
     var isAskedElsewhere: Bool { !marks.appsThatAsk.isEmpty }

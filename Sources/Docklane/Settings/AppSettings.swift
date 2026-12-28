@@ -288,15 +288,7 @@ enum AppLanguage: String, CaseIterable, Identifiable {
 }
 
 /// Quits and reopens the app (after granting Screen Recording or changing the language).
-/// Opens the new instance first: a helper process started by the app would be killed together
-/// with it, so it could not reopen anything.
 @MainActor
 enum Relauncher {
-    static func relaunch() {
-        let configuration = NSWorkspace.OpenConfiguration()
-        configuration.createsNewApplicationInstance = true
-        NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: configuration) { _, _ in
-            Task { @MainActor in NSApp.terminate(nil) }
-        }
-    }
+    static func relaunch() { LoginItem.restart() }
 }

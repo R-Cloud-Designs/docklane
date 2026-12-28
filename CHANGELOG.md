@@ -33,6 +33,10 @@ All notable changes to Docklane are listed here. The format follows
   time left and calls when the work is done or needs you. Only apps signed with exactly Docklane's certificate, with
   the hardened runtime, can use the link; a build without a certificate lets nobody in. They never get the
   title of a private browser window, of one that Docklane is not sure of, or of a blurred app
+- With "Open at login" on, macOS starts Docklane again after a crash, but not after three within five
+  minutes. macOS says once that Docklane added a background item
+- Pinned live previews come back where they were when Docklane starts again, for windows that are still open.
+  Not after two crashes within five minutes
 - The remembered layouts of your displays no longer keep window titles of browsers and blurred apps on disk
 - Answer on the tile: a question of the linked app shows on the tile of its window with up to four
   buttons, and the click goes back to that app only. Clicks made by a program never answer. An app
@@ -42,6 +46,7 @@ All notable changes to Docklane are listed here. The format follows
   task that waits because you use the mouse says "Paused"
 - Where you were: when you come back after ten minutes or more, your last three windows show beside the
   panel for a moment; a click goes to one. Not during a call, while something plays or in full screen.
+  Of a private browser window it names only the app.
   Can be turned off in Settings → Behavior
 - Groups: windows of one app share a tile with their number. It opens when you hover over it and
   closes when the pointer leaves the panel; a click goes to the window of the app you used last.

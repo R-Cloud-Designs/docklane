@@ -37,7 +37,8 @@ fi
 
 BUNDLE="dist/$APP.app"
 rm -rf "$BUNDLE"
-mkdir -p "$BUNDLE/Contents/MacOS" "$BUNDLE/Contents/Resources"
+mkdir -p "$BUNDLE/Contents/MacOS" "$BUNDLE/Contents/Resources" "$BUNDLE/Contents/Library/LaunchAgents"
+cp Resources/io.github.mertdurukan.docklane.agent.plist "$BUNDLE/Contents/Library/LaunchAgents/"
 cp "$BIN_DIR/$APP" "$BUNDLE/Contents/MacOS/$APP"
 cp Resources/AppIcon.icns "$BUNDLE/Contents/Resources/"
 sed -e "s/<string>VERSION<\/string>/<string>$VERSION<\/string>/" \

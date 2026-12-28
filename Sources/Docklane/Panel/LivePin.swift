@@ -13,11 +13,16 @@ final class LivePins {
     static let maximum = 4
     private var isWatching = false
     private var nextLook: Task<Void, Never>?
+    private static let memoryKey = "pins"
 
     private init() {
         // A pin on a screen that is gone comes to one that is there.
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.makeRoom() }
+        }
+        NotificationCenter.default.addObserver(forName: NSWindow.didEndLiveResizeNotification, object: nil, queue: .main) { [weak self] note in
+            let isPin = note.object is LivePinPanel
+            MainActor.assumeIsolated { if isPin { self?.save() } }
         }
     }
 
@@ -29,12 +34,32 @@ final class LivePins {
             return
         }
         guard pins.count < Self.maximum else { return NSSound.beep() }
-        let pin = LivePinPanel(window: window, offset: pins.count) { [weak self] in
+        add(window)
+        makeRoom()
+        save()
+    }
+
+    private func add(_ window: DockWindow, at frame: CGRect? = nil) {
+        let pin = LivePinPanel(window: window, offset: pins.count, frame: frame) { [weak self] in
             self?.pins[window.id] = nil
+            self?.save()
         }
         pins[window.id] = pin
         pin.applyVisibility()
+    }
+
+    fileprivate func save() {
+        let memory = PinMemory(pins.values.compactMap { PinMemory.Pin($0.window, frame: $0.home) })
+        if let data = try? JSONEncoder().encode(memory) { UserDefaults.standard.set(data, forKey: Self.memoryKey) }
+    }
+
+    /// After a start of Docklane: the pins of before, where they were.
+    func restore(among windows: [DockWindow]) {
+        guard let data = UserDefaults.standard.data(forKey: Self.memoryKey),
+              let memory = try? JSONDecoder().decode(PinMemory.self, from: data) else { return }
+        for (window, frame) in memory.found(among: windows).prefix(Self.maximum) where pins[window.id] == nil { add(window, at: frame) }
         makeRoom()
+        linkLog.notice("pins that came back: \(self.pins.count, privacy: .public)")
     }
 
     /// Gnomon must reach what it clicks. Pins go back when the work is done.
@@ -78,7 +103,7 @@ final class LivePins {
 /// The floating panel of one pin.
 @MainActor
 final class LivePinPanel: NSPanel {
-    private let window: DockWindow
+    fileprivate let window: DockWindow
     private let onClose: () -> Void
     private var picture: LivePicture?
     private let closeButton = NSButton()
@@ -105,12 +130,13 @@ final class LivePinPanel: NSPanel {
     private static let width: CGFloat = 320
     private static let margin: CGFloat = 16
 
-    init(window: DockWindow, offset: Int, onClose: @escaping () -> Void) {
+    /// `frame`: where it was before; its height follows the window.
+    init(window: DockWindow, offset: Int, frame: CGRect? = nil, onClose: @escaping () -> Void) {
         self.window = window
         self.onClose = onClose
-        let size = Self.size(width: Self.width, for: window.bounds.size)
+        let size = Self.size(width: max(frame?.width ?? Self.width, 160), for: window.bounds.size)
         let area = NSScreen.main?.visibleFrame ?? .zero
-        let origin = CGPoint(x: area.maxX - size.width - Self.margin,
+        let origin = frame?.origin ?? CGPoint(x: area.maxX - size.width - Self.margin,
                              y: area.minY + Self.margin + CGFloat(offset) * (size.height + Self.margin))
         super.init(contentRect: CGRect(origin: origin, size: size),
                    styleMask: [.borderless, .resizable, .nonactivatingPanel], backing: .buffered, defer: false)
@@ -165,6 +191,9 @@ final class LivePinPanel: NSPanel {
 
     /// Where it stands once it has arrived.
     var target: CGRect { room.target(of: frame) }
+
+    /// Where the user has it, also while it makes room.
+    var home: CGRect { CGRect(origin: room.home ?? target.origin, size: frame.size) }
 
     func makeRoom(for work: [CGRect], beside others: [CGRect]) {
         guard !isClosed, dragStart == nil else { return }
@@ -243,7 +272,7 @@ final class LivePinPanel: NSPanel {
 
     override func mouseUp(with event: NSEvent) {
         defer { dragStart = nil; press = nil }
-        guard event.clickCount >= 1, press?.isClick(endingAt: NSEvent.mouseLocation) == true else { return }
+        guard event.clickCount >= 1, press?.isClick(endingAt: NSEvent.mouseLocation) == true else { return LivePins.shared.save() }
         if let current = WindowEngine.shared.windows.first(where: { $0.id == window.id }) {
             WindowFocuser.focus(current)
         }

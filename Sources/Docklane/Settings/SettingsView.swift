@@ -435,8 +435,8 @@ private struct WorkspacesSettings: View {
 }
 
 private struct GeneralSettings: View {
-    @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
-    @State private var loginStatus = SMAppService.mainApp.status
+    @State private var launchAtLogin = LoginItem.isOn
+    @State private var loginStatus = LoginItem.status
     @State private var language = AppLanguage.current
     @State private var languageChanged = false
     private var permissions: PermissionState { PermissionMonitor.shared.state }
@@ -446,14 +446,13 @@ private struct GeneralSettings: View {
             Section {
                 Toggle("Open at login", isOn: $launchAtLogin)
                     .onChange(of: launchAtLogin) { _, enabled in
-                        do {
-                            if enabled { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
-                        } catch {
-                            launchAtLogin = SMAppService.mainApp.status == .enabled
+                        guard enabled != LoginItem.isOn else { return }
+                        Task {
+                            await LoginItem.set(enabled)
+                            loginStatus = LoginItem.status
                         }
-                        loginStatus = SMAppService.mainApp.status
                     }
-                if loginStatus == .requiresApproval {
+                if launchAtLogin && loginStatus == .requiresApproval {
                     HStack {
                         Label("macOS needs your approval to open Docklane at login.", systemImage: "exclamationmark.triangle.fill")
                             .font(.callout)
@@ -497,8 +496,8 @@ private struct GeneralSettings: View {
         .formStyle(.grouped)
         .onAppear {
             PermissionMonitor.shared.check()
-            loginStatus = SMAppService.mainApp.status
-            launchAtLogin = loginStatus == .enabled
+            loginStatus = LoginItem.status
+            launchAtLogin = LoginItem.isOn
         }
     }
 

@@ -218,6 +218,14 @@ public struct LinkPrivacy: Sendable {
         blurred[window.bundleID] != nil || isPrivate[window.id]
             ?? (BrowserPrivacy.isBrowser(window.appName) || webApps.contains(window.bundleID))
     }
+
+    /// Numbers only, for the log: each browser with its windows, those told without a title, and those that are
+    /// normal for sure.
+    public func count(of browsers: [DockWindow]) -> String {
+        Dictionary(grouping: browsers, by: \.appName).sorted { $0.key < $1.key }.map { app, windows in
+            "\(app) \(windows.count) (no title \(windows.count(where: hidesTitle)), private false \(windows.count { isPrivate[$0.id] == false }))"
+        }.joined(separator: ", ")
+    }
 }
 
 /// A line to the other app.

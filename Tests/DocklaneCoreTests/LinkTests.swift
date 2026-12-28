@@ -224,6 +224,64 @@ final class LinkTests: XCTestCase {
         check(try object(.follows(mixed, spaces: [], focused: nil, privacy: privacy))["follows"] as? [[String: Any]])
     }
 
+    func testTheCountForTheLogHoldsOnlyNumbers() {
+        XCTAssertEqual(privacy.count(of: Array(mixed.prefix(3))), "Google Chrome 3 (no title 2, private false 1)")
+        XCTAssertEqual(privacy.count(of: []), "")
+    }
+
+    func testAPinIsFoundOnlyWhenItsWindowIsTheSameForSure() throws {
+        let one = window(7, "notes"), frame = CGRect(x: 1, y: 2, width: 300, height: 200)
+        let memory = PinMemory([try XCTUnwrap(PinMemory.Pin(one, frame: frame, start: 100))], session: "s")
+        let copy = try JSONDecoder().decode(PinMemory.self, from: JSONEncoder().encode(memory))
+        XCTAssertEqual(copy, memory)
+        func found(_ window: DockWindow, session: String = "s", start: Int64? = 100) -> Int {
+            copy.found(among: [window], session: session) { _ in start }.count
+        }
+        XCTAssertEqual(copy.found(among: [window(1), one], session: "s") { _ in 100 }.map(\.frame), [frame])
+        XCTAssertEqual(found(one), 1)
+        XCTAssertEqual(found(window(8, "notes")), 0, "another window of the app")
+        XCTAssertEqual(found(window(7, "mail")), 0, "another app")
+        XCTAssertEqual(found(one, start: 101), 0, "the app was started again")
+        XCTAssertEqual(found(one, start: nil), 0)
+        XCTAssertEqual(found(one, session: "t"), 0, "another login")
+        XCTAssertNotNil(PinMemory.start(of: getpid()))
+        XCTAssertEqual(PinMemory.start(of: getpid()), PinMemory.start(of: getpid()))
+        XCTAssertNil(PinMemory.start(of: 99_999_999))
+    }
+
+    @MainActor func testTheAgentStartsAtLoginAndAfterACrashOnly() throws {
+        let file = URL(filePath: #filePath).deletingLastPathComponent()
+            .appending(path: "../../Resources/\(LoginItem.label).plist").standardizedFileURL
+        let agent = try XCTUnwrap(PropertyListSerialization.propertyList(from: Data(contentsOf: file), format: nil) as? NSDictionary)
+        XCTAssertEqual(agent, ["Label": LoginItem.label, "BundleProgram": "Contents/MacOS/Docklane", "RunAtLoad": true, "KeepAlive": ["Crashed": true],
+                               "AssociatedBundleIdentifiers": "io.github.mertdurukan.docklane", "LimitLoadToSessionType": "Aqua",
+                               "ProcessType": "Interactive"] as NSDictionary)
+        XCTAssertFalse(LoginItem.isWatched)
+        XCTAssertEqual(LoginItem.watchedCopy(in: "x = {\n\tstate = running\n\n\tpid = 4711\n\tlast exit code = 0\n}"), 4711)
+        XCTAssertNil(LoginItem.watchedCopy(in: "x = {\n\tstate = not running\n\truns = 3\n}"))
+        XCTAssertNil(LoginItem.watchedCopy(in: ""))
+    }
+
+    func testBadEndsAreCountedForFiveMinutes() throws {
+        let name = "docklane-test-\(UUID().uuidString)", defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        let now = Date()
+        func start(_ pid: pid_t, _ seconds: Double, alive: pid_t = 0) -> Int {
+            CrashCount.started(in: defaults, as: pid, at: now.addingTimeInterval(seconds)) { $0 == alive }
+        }
+        XCTAssertEqual(start(1, 0), 0)
+        CrashCount.ended(in: defaults, as: 1)
+        XCTAssertEqual(start(2, 1), 0, "it said goodbye")
+        XCTAssertEqual([start(3, 2), start(4, 12), start(5, 22)], [1, 2, 3])
+        CrashCount.ended(in: defaults, as: 5)
+        XCTAssertEqual(start(6, 30), 3, "they still count")
+        XCTAssertEqual(start(7, 31, alive: 6), 3, "two for a moment are no bad end")
+        CrashCount.ended(in: defaults, as: 6)
+        XCTAssertEqual(start(8, 32), 4, "the goodbye of the old one was not that of the new one")
+        CrashCount.ended(in: defaults, as: 8)
+        XCTAssertEqual(start(9, 400), 0)
+    }
+
     func testSavedDisplayLayoutsKeepNoHiddenTitles() throws {
         let name = "docklane-test-\(UUID().uuidString)", defaults = try XCTUnwrap(UserDefaults(suiteName: name))
         defer { defaults.removePersistentDomain(forName: name) }

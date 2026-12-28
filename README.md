@@ -108,7 +108,7 @@ one click away.
   everything, on every desktop; drag to move, resize from an edge, click to switch to it
 - **Privacy blur:** blur the previews of chosen apps (password managers, banking, chat…)
   everywhere in Docklane (the windows themselves are not affected)
-- Launch at login, VoiceOver labels, a warning when the macOS Dock sits on the same edge
+- Launch at login, and again after a crash (macOS starts it; not after three within five minutes), VoiceOver labels, a warning when the macOS Dock sits on the same edge
 - 11 languages with an in-app language choice
 
 <p align="center"><img src="docs/screenshots/settings.png" width="760" alt="Docklane's settings: Appearance, Apps, Window Layouts and About"></p>

@@ -51,8 +51,8 @@ enum Diagnostics {
     }
 
     private static var loginItemStatus: String {
-        switch SMAppService.mainApp.status {
-        case .enabled: "enabled"
+        switch LoginItem.status {
+        case .enabled: LoginItem.isWatched ? "enabled, watched by macOS" : "enabled"
         case .notRegistered: "off"
         case .requiresApproval: "needs approval in System Settings"
         case .notFound: "not found"
