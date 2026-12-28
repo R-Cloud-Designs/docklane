@@ -174,12 +174,86 @@ final class LinkTests: XCTestCase {
     func testPrivateBrowserWindowsAreNamedAsFarAsKnown() throws {
         XCTAssertEqual(["Google Chrome", "Safari", "Zen Browser", "Notes", "Search", "Marchrome"].map(BrowserPrivacy.isBrowser),
                        [true, true, true, false, false, false])
-        XCTAssertEqual(["Puzzles - Google Chrome (Incognito)", "Puzzels - Chrome (Privé)", "Puzzles - Google Chrome", "", nil]
-            .map(BrowserPrivacy.isPrivate(voiceOverTitle:)), [true, true, false, nil, nil])
-        let line = LinkReply.windows([window(1), window(2), window(3)], spaces: [], focused: nil, isPrivate: [1: true, 2: false], blurred: ["com.example.bank": "Bank"]).line
+        let chrome = window(1, "com.google.Chrome", app: "Google Chrome", title: "Puzzles")
+        XCTAssertEqual(["Puzzles - Google Chrome (Incognito)", "Puzzles - Chrome (Privé)", "Puzzles - Google Chrome"]
+            .map { BrowserPrivacy.isPrivate(chrome, voiceOverTitle: $0) }, [true, true, false])
+        for text in ["Puzzles - Google Chrome (anonym)", "Puzzles - Google Chrome（シークレット モード）", "(x) Puzzles - Google Chrome",
+                     "Puzzles - Google Chrome (Guest)", "Puzzles - Google Chrome - Ann", "Puzzles", "Other - Google Chrome", "", nil] {
+            XCTAssertNil(BrowserPrivacy.isPrivate(chrome, voiceOverTitle: text), "a word we do not know: \(text ?? "none")")
+        }
+        let trick = window(1, "com.google.Chrome", app: "Google Chrome", title: "Puzzles - Google Chrome - Ann")
+        XCTAssertNil(BrowserPrivacy.isPrivate(trick, voiceOverTitle: "Puzzles - Google Chrome - Ann - Google Chrome (anonym)"), "a page can hold the name")
+        XCTAssertNil(BrowserPrivacy.isPrivate(window(1, "com.apple.Safari", app: "Safari", title: "Puzzles"), voiceOverTitle: "Puzzles - Safari"))
+        XCTAssertNil(BrowserPrivacy.isPrivate(window(1, "company.thebrowser.Browser", app: "Arc", title: "A"), voiceOverTitle: "A - Architecture"))
+        XCTAssertTrue(BrowserPrivacy.webApps.contains("com.apple.Safari"))
+        let surfer = window(1, "surf", app: "Surfer", title: "Puzzles")
+        XCTAssertTrue(LinkPrivacy(webApps: ["surf"]).hidesTitle(of: surfer), "a browser with a name nobody knows")
+        XCTAssertTrue(LinkPrivacy(isPrivate: [1: false], blurred: ["surf": "Surfer"]).hidesTitle(of: surfer), "blurred, though not private")
+        let line = LinkReply.windows([window(1), window(2), window(3)], spaces: [], focused: nil,
+                                     privacy: LinkPrivacy(isPrivate: [1: true, 2: false], blurred: ["com.example.bank": "Bank"])).line
         let reply = try XCTUnwrap(JSONSerialization.jsonObject(with: line) as? [String: Any])
         XCTAssertEqual((reply["windows"] as? [[String: Any]])?.map { $0["private"] as? Bool }, [true, false, nil])
         XCTAssertEqual(reply["blurred"] as? [String: String], ["com.example.bank": "Bank"])
+    }
+
+    private let mixed = [window(1, "web", app: "Google Chrome", title: "Secret"), window(2, "web", app: "Google Chrome", title: "Puzzles"),
+                         window(3, "web", app: "Google Chrome", title: "Secret"), window(4, "bank", app: "Bank", title: "Secret"),
+                         window(5, "notes", app: "Notes", title: "Ideas")]
+    private let privacy = LinkPrivacy(isPrivate: [1: true, 2: false], blurred: ["bank": "Bank"])
+    /// A private window, a normal one, one nobody could look at, a blurred app and a normal app.
+    private let told: [String?] = ["", "Puzzles", "", "", "Ideas"]
+
+    private func check(_ windows: [[String: Any]]?, line: UInt = #line) {
+        XCTAssertEqual(windows?.map { $0["title"] as? String }, told, line: line)
+        XCTAssertEqual(windows?.map { $0["private"] as? Bool }, [true, false, nil, nil, nil], line: line)
+        XCTAssertEqual(windows?.map { $0["id"] as? Int }, [1, 2, 3, 4, 5], line: line)
+        XCTAssertEqual(windows?.map { $0["app"] as? String }, mixed.map { $0.appName as String? }, line: line)
+        XCTAssertEqual(windows?.map { $0["bundle"] as? String }, mixed.map { $0.bundleID as String? }, line: line)
+    }
+
+    private func object(_ reply: LinkReply) throws -> [String: Any] {
+        XCTAssertFalse(String(decoding: reply.line, as: UTF8.self).contains("Secret"))
+        return try XCTUnwrap(JSONSerialization.jsonObject(with: reply.line) as? [String: Any])
+    }
+
+    func testTheListOfWindowsHidesTitlesThatAreNotToBeTold() throws {
+        check(try object(.windows(mixed, spaces: [], focused: nil, privacy: privacy))["windows"] as? [[String: Any]])
+    }
+
+    func testTheListOfFollowsHidesTitlesThatAreNotToBeTold() throws {
+        check(try object(.follows(mixed, spaces: [], focused: nil, privacy: privacy))["follows"] as? [[String: Any]])
+    }
+
+    func testSavedDisplayLayoutsKeepNoHiddenTitles() throws {
+        let name = "docklane-test-\(UUID().uuidString)", defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        var store = DisplayLayoutStore()
+        store.layouts["one"] = mixed.map { SavedWindow(bundleID: $0.bundleID, appName: $0.appName, title: $0.title, frame: CGRect(x: 1, y: 2, width: 3, height: 4), display: "a") }
+        store.save(to: defaults, key: "k") { $0.bundleID != "notes" }
+        XCTAssertFalse(String(decoding: try XCTUnwrap(defaults.data(forKey: "k")), as: UTF8.self).contains("Secret"))
+        let saved = try XCTUnwrap(DisplayLayoutStore.load(from: defaults, key: "k").layouts["one"])
+        XCTAssertEqual(saved.map(\.title), ["", "", "", "", "Ideas"])
+        XCTAssertEqual(saved.map(\.frame), store.layouts["one"]?.map(\.frame), "the place stays")
+        XCTAssertEqual(saved.map(\.display), store.layouts["one"]?.map(\.display))
+        XCTAssertEqual(store.layouts["one"]?[0].title, "Secret", "while Docklane runs it still knows them")
+    }
+
+    func testTheExactLinesOfAFollow() {
+        func line(_ index: Int) -> String {
+            String(decoding: LinkReply.follow(isOn: true, mixed[index], spaces: [], focused: nil, privacy: privacy).line, as: UTF8.self)
+        }
+        func expected(_ id: Int, _ title: String, _ flag: String) -> String {
+            #"{"event":"follow","on":true,"window":{"app":"Google Chrome","bundle":"web","current":true,"desktop":null,"focused":false,"fullScreen":false,"id":\#(id),"minimized":false,"pid":501,\#(flag)"title":"\#(title)"}}"# + "\n"
+        }
+        XCTAssertEqual(line(0), expected(1, "", #""private":true,"#))
+        XCTAssertEqual(line(1), expected(2, "Puzzles", #""private":false,"#))
+        XCTAssertEqual(line(2), expected(3, "", ""), "not known: no flag and no title")
+    }
+
+    func testAFollowHidesATitleThatIsNotToBeTold() throws {
+        for isOn in [true, false] {
+            check(try mixed.map { try XCTUnwrap(object(.follow(isOn: isOn, $0, spaces: [], focused: nil, privacy: privacy))["window"] as? [String: Any]) })
+        }
     }
 
     func testAMarkOfAWindowThatIsGoneIsAboutItsApp() {
@@ -215,7 +289,7 @@ final class LinkTests: XCTestCase {
         let windows = [window(1, title: "A \"b\"\nc", spaces: [11]), window(2, onScreen: false, spaces: [10]),
                        window(3, onScreen: false, spaces: [12]), window(4, spaces: [10, 11]),
                        window(5, onScreen: false, minimized: true), window(6)]
-        let line = LinkReply.windows(windows, spaces: spaces, focused: 1).line
+        let line = LinkReply.windows(windows, spaces: spaces, focused: 1, privacy: .init()).line
         XCTAssertEqual(line.filter { $0 == 0x0A }.count, 1, "one line, whatever a title holds")
 
         let reply = try XCTUnwrap(JSONSerialization.jsonObject(with: line) as? [String: Any])
@@ -233,15 +307,15 @@ final class LinkTests: XCTestCase {
         XCTAssertEqual(list.map { $0["minimized"] as? Bool }, [false, false, false, false, true, false])
         XCTAssertEqual(list.map { $0["focused"] as? Bool }, [true, false, false, false, false, false])
 
-        XCTAssertLessThan(LinkReply.windows([window(1, title: String(repeating: "é", count: 70_000))], spaces: [], focused: nil).line.count,
+        XCTAssertLessThan(LinkReply.windows([window(1, title: String(repeating: "é", count: 70_000))], spaces: [], focused: nil, privacy: .init()).line.count,
                           LinkLines.limit, "a long title does not make the line too long")
 
         // Followed windows have the same shape.
         func object(_ reply: LinkReply) throws -> NSDictionary {
             try XCTUnwrap(JSONSerialization.jsonObject(with: reply.line) as? NSDictionary)
         }
-        XCTAssertEqual(try object(.follows([windows[0]], spaces: spaces, focused: 1)), ["ok": true, "follows": [list[0]]] as NSDictionary)
-        XCTAssertEqual(try object(.follow(isOn: false, windows[1], spaces: spaces, focused: 1)),
+        XCTAssertEqual(try object(.follows([windows[0]], spaces: spaces, focused: 1, privacy: .init())), ["ok": true, "follows": [list[0]]] as NSDictionary)
+        XCTAssertEqual(try object(.follow(isOn: false, windows[1], spaces: spaces, focused: 1, privacy: .init())),
                        ["event": "follow", "on": false, "window": list[1]] as NSDictionary)
     }
 }
@@ -275,10 +349,12 @@ final class LinkLinesTests: XCTestCase {
     private static var sent: [NSDictionary] {
         let space = SpaceInfo(id: 11, isFullScreen: false, desktopNumber: 2, display: "a", isShown: true)
         let notes = window(12, "com.example.notes", app: "Notes", title: "Puzzle ideas", spaces: [11])
+        let page = window(15, "com.example.browser", app: "Example Browser", title: "Secret", spaces: [11])
         let errors = ["not focused", "gone", "bad request", "not allowed", "wait for ready", "no request", "one at a time", "other certificate"].map(LinkReply.error)
-        let replies: [LinkReply] = [.ready, .ok, .skipped(1), .follows([], spaces: [], focused: nil), .windows([], spaces: [], focused: nil),
-                                    .windows([notes], spaces: [space], focused: 12), .answer(key: "q-1", choice: 1, text: "No"),
-                                    .follow(isOn: true, notes, spaces: [space], focused: 12)] + errors
+        let replies: [LinkReply] = [.ready, .ok, .skipped(1), .follows([], spaces: [], focused: nil, privacy: .init()),
+                                    .windows([], spaces: [], focused: nil, privacy: .init()), .windows([page], spaces: [space], focused: nil, privacy: .init(isPrivate: [15: true])),
+                                    .windows([notes], spaces: [space], focused: 12, privacy: .init()), .answer(key: "q-1", choice: 1, text: "No"),
+                                    .follow(isOn: true, notes, spaces: [space], focused: 12, privacy: .init())] + errors
         return replies.compactMap { try? JSONSerialization.jsonObject(with: $0.line) as? NSDictionary }
     }
 }
@@ -299,14 +375,14 @@ final class LinkServerTests: XCTestCase {
     private func startServer(admits: @escaping @Sendable (LinkPeer) -> Bool = { _ in true }) -> Bool {
         let server = LinkServer(patience: 1, admits: admits) { [unowned self] request, client in
             switch request {
-            case .windows: return .windows([window(1, title: "Notes")], spaces: [], focused: 1)
+            case .windows: return .windows([window(1, title: "Notes")], spaces: [], focused: 1, privacy: .init())
             case .focus(1): return .ok
             case .focus(2): return .error("not focused")
             case .focus: return .error("gone")
             case .marks(let new, let skipped):
                 marks.set(new, client: client)
                 return skipped == 0 ? .ok : .skipped(skipped)
-            case .follows: return .follows([], spaces: [], focused: nil)
+            case .follows: return .follows([], spaces: [], focused: nil, privacy: .init())
             }
         } closed: { [unowned self] in marks.set([], client: $0) }
         servers.append(server)
@@ -407,11 +483,11 @@ final class LinkServerTests: XCTestCase {
         XCTAssertTrue(startServer())
         let follower = try await connect(), other = try await connect()
         _ = await other.ask(#"{"op":"marks","marks":[]}"#)
-        servers[0].tellFollowers(.follow(isOn: true, window(8), spaces: [], focused: nil))
+        servers[0].tellFollowers(.follow(isOn: true, window(8), spaces: [], focused: nil, privacy: .init()))
         let answer = await follower.ask(#"{"op":"follows"}"#)
         XCTAssertEqual(answer, #"{"follows":[],"ok":true}"#, "and not the change before it")
-        servers[0].tellFollowers(.follow(isOn: true, window(9), spaces: [], focused: nil))
-        servers[0].tellFollowers(.follow(isOn: false, window(9), spaces: [], focused: nil))
+        servers[0].tellFollowers(.follow(isOn: true, window(9), spaces: [], focused: nil, privacy: .init()))
+        servers[0].tellFollowers(.follow(isOn: false, window(9), spaces: [], focused: nil, privacy: .init()))
         let on = await follower.readLine(), off = await follower.readLine()
         XCTAssertTrue(on.contains(#""event":"follow""#) && on.contains(#""on":true"#) && on.contains(#""id":9"#), on)
         XCTAssertTrue(off.contains(#""on":false"#), off)
@@ -459,7 +535,7 @@ final class LinkServerTests: XCTestCase {
         _ = await deaf.ask(#"{"op":"follows"}"#)
         _ = await good.ask(#"{"op":"follows"}"#)
         let start = ContinuousClock.now
-        for id in 1...500 { servers[0].tellFollowers(.follow(isOn: true, window(WindowNumber(id)), spaces: [], focused: nil)) }
+        for id in 1...500 { servers[0].tellFollowers(.follow(isOn: true, window(WindowNumber(id)), spaces: [], focused: nil, privacy: .init())) }
         XCTAssertLessThan(ContinuousClock.now - start, .milliseconds(200), "sending never waits for a reader")
         for id in 1...500 {
             let line = await good.readLine()

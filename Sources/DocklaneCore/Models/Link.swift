@@ -197,6 +197,29 @@ public struct LinkLines: Sendable {
     }
 }
 
+/// Which windows keep their title to themselves on the link.
+public struct LinkPrivacy: Sendable {
+    /// For windows of browsers, as far as it is known.
+    public let isPrivate: [WindowNumber: Bool]
+    /// The apps whose pictures and words the user hides, with or without a window: their names by bundle id, an
+    /// empty one when the app is not on this Mac.
+    public let blurred: [String: String]
+    /// See `BrowserPrivacy.webApps`.
+    let webApps: Set<String>
+
+    public init(isPrivate: [WindowNumber: Bool] = [:], blurred: [String: String] = [:], webApps: Set<String> = []) {
+        self.isPrivate = isPrivate
+        self.blurred = blurred
+        self.webApps = webApps
+    }
+
+    /// A browser window nobody can be sure of counts as private: its title is only the page's and does not say so.
+    func hidesTitle(of window: DockWindow) -> Bool {
+        blurred[window.bundleID] != nil || isPrivate[window.id]
+            ?? (BrowserPrivacy.isBrowser(window.appName) || webApps.contains(window.bundleID))
+    }
+}
+
 /// A line to the other app.
 public enum LinkReply: Sendable {
     /// The first line of a connection. What is sent before it is not read, and ends the connection.
@@ -204,13 +227,11 @@ public enum LinkReply: Sendable {
     case ok
     /// Done, but this many marks could not be read.
     case skipped(Int)
-    /// `windows` in the order they are listed. `isPrivate`: for windows of browsers, as far as it is known.
-    /// `blurred`: the apps whose pictures and words the user hides, with or without a window: their names by
-    /// bundle id, an empty one when the app is not on this Mac.
-    case windows([DockWindow], spaces: [SpaceInfo], focused: WindowNumber?, isPrivate: [WindowNumber: Bool] = [:], blurred: [String: String] = [:])
-    case follows([DockWindow], spaces: [SpaceInfo], focused: WindowNumber?)
+    /// `windows` in the order they are listed.
+    case windows([DockWindow], spaces: [SpaceInfo], focused: WindowNumber?, privacy: LinkPrivacy)
+    case follows([DockWindow], spaces: [SpaceInfo], focused: WindowNumber?, privacy: LinkPrivacy)
     /// Not an answer: the user follows `window`, or no longer does (`isOn`).
-    case follow(isOn: Bool, DockWindow, spaces: [SpaceInfo], focused: WindowNumber?)
+    case follow(isOn: Bool, DockWindow, spaces: [SpaceInfo], focused: WindowNumber?, privacy: LinkPrivacy)
     /// Not an answer to a request: the user clicked a choice (counted from 0) of the question `key`.
     case answer(key: String, choice: Int, text: String)
     case error(String)
@@ -223,38 +244,36 @@ public enum LinkReply: Sendable {
         case .ok: break
         case .skipped(let count): body["skipped"] = count
         case .error(let reason): body = ["ok": false, "error": reason]
-        case .windows(let windows, let spaces, let focused, let isPrivate, let blurred):
-            body["blurred"] = blurred
-            body["windows"] = windows.map { window in
-                var its = Self.describe(window, spaces: spaces, isFocused: window.id == focused)
-                its["private"] = isPrivate[window.id]
-                return its
-            }
-        case .follows(let windows, let spaces, let focused):
-            body["follows"] = windows.map { Self.describe($0, spaces: spaces, isFocused: $0.id == focused) }
+        case .windows(let windows, let spaces, let focused, let privacy):
+            body["blurred"] = privacy.blurred
+            body["windows"] = windows.map { Self.describe($0, spaces: spaces, isFocused: $0.id == focused, privacy: privacy) }
+        case .follows(let windows, let spaces, let focused, let privacy):
+            body["follows"] = windows.map { Self.describe($0, spaces: spaces, isFocused: $0.id == focused, privacy: privacy) }
         case .answer(let key, let choice, let text):
             body = ["event": "answer", "key": key, "choice": choice, "text": text]
-        case .follow(let isOn, let window, let spaces, let focused):
+        case .follow(let isOn, let window, let spaces, let focused, let privacy):
             body = ["event": "follow", "on": isOn,
-                    "window": Self.describe(window, spaces: spaces, isFocused: window.id == focused)]
+                    "window": Self.describe(window, spaces: spaces, isFocused: window.id == focused, privacy: privacy)]
         }
         let json = try? JSONSerialization.data(withJSONObject: body, options: [.sortedKeys, .withoutEscapingSlashes])
         return (json ?? Data(#"{"ok":false,"error":"no answer"}"#.utf8)) + Data("\n".utf8)
     }
 
-    private static func describe(_ window: DockWindow, spaces: [SpaceInfo], isFocused: Bool) -> [String: Any] {
+    private static func describe(_ window: DockWindow, spaces: [SpaceInfo], isFocused: Bool, privacy: LinkPrivacy) -> [String: Any] {
         // `window.space` has no number for a desktop that shows now. A window on all desktops counts
         // as on the one that shows.
         let its = spaces.filter { window.spaceIDs.contains($0.id) }
         let space = its.first(where: \.isShown) ?? its.first
-        return [
+        var body: [String: Any] = [
             "id": window.id, "pid": window.pid, "app": window.appName, "bundle": window.bundleID,
-            "title": String(window.title.prefix(500)),
+            "title": privacy.hidesTitle(of: window) ? "" : String(window.title.prefix(500)),
             "desktop": space?.desktopNumber as Any? ?? NSNull(),
             "fullScreen": space?.isFullScreen ?? false,
             "current": space?.isShown ?? window.isOnScreen,
             "minimized": window.isMinimized,
             "focused": isFocused,
         ]
+        body["private"] = privacy.isPrivate[window.id]
+        return body
     }
 }

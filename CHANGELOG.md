@@ -31,7 +31,9 @@ All notable changes to Docklane are listed here. The format follows
   -bool YES`): another app of yours can list and focus windows, hear which ones you follow, and tell
   what goes on in them. The edge of a tile then fills with the real progress, and the tile shows the
   time left and calls when the work is done or needs you. Only apps signed with exactly Docklane's certificate, with
-  the hardened runtime, can use the link; a build without a certificate lets nobody in
+  the hardened runtime, can use the link; a build without a certificate lets nobody in. They never get the
+  title of a private browser window, of one that Docklane is not sure of, or of a blurred app
+- The remembered layouts of your displays no longer keep window titles of browsers and blurred apps on disk
 - Answer on the tile: a question of the linked app shows on the tile of its window with up to four
   buttons, and the click goes back to that app only. Clicks made by a program never answer. An app
   without windows gets a small tile at the start of the panel while it asks, has news or can be stopped.

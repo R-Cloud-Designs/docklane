@@ -38,6 +38,8 @@ final class WorkspaceManager {
     func start() {
         registerHotKeys()
         displaySetKey = WindowLayoutMath.displaySetKey(Displays.current())
+        // Older versions kept every title on disk.
+        if !displayLayouts.layouts.isEmpty { saveDisplayLayouts() }
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification,
                                                object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.displaysChanged() }
@@ -154,7 +156,7 @@ final class WorkspaceManager {
             displayLayouts.layouts[displaySetKey] = before
         }
         displaySetKey = newKey
-        displayLayouts.save(to: .standard, key: Self.displayLayoutsKey)
+        saveDisplayLayouts()
 
         displayChange?.cancel()
         guard AppSettings.shared.rememberDisplayLayouts, let saved = displayLayouts.layouts[newKey] else { return }
@@ -170,7 +172,14 @@ final class WorkspaceManager {
         let layout = currentLayout()
         guard !layout.isEmpty else { return }
         displayLayouts.layouts[displaySetKey] = layout
-        displayLayouts.save(to: .standard, key: Self.displayLayoutsKey)
+        saveDisplayLayouts()
+    }
+
+    private func saveDisplayLayouts() {
+        let webApps = BrowserPrivacy.webApps
+        displayLayouts.save(to: .standard, key: Self.displayLayoutsKey) { window in
+            AppSettings.shared.isPrivate(window.bundleID) || BrowserPrivacy.isBrowser(window.appName) || webApps.contains(window.bundleID)
+        }
     }
 
     // MARK: - Capture and apply

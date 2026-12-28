@@ -67,13 +67,17 @@ final class GnomonLink {
     /// is slow, and a window never changes from one to the other.
     @ObservationIgnored private var privacy: [WindowNumber: Bool] = [:]
 
-    private func learnPrivacy() {
+    private func learnPrivacy() -> LinkPrivacy {
         let browsers = WindowEngine.shared.windows.filter { BrowserPrivacy.isBrowser($0.appName) }
         privacy = privacy.filter { known in browsers.contains { $0.id == known.key } }
         for window in browsers where window.isOnScreen {
             let title = AccessibilityInspector.element(for: window.id, pid: window.pid).flatMap { AccessibilityInspector.string($0, kAXTitleAttribute) }
-            if let isPrivate = BrowserPrivacy.isPrivate(voiceOverTitle: title) { privacy[window.id] = isPrivate }
+            if let isPrivate = BrowserPrivacy.isPrivate(window, voiceOverTitle: title) { privacy[window.id] = isPrivate }
         }
+        return LinkPrivacy(isPrivate: privacy,
+                           blurred: Dictionary(AppSettings.shared.privateApps.map { ($0, PinnedApp(bundleID: $0)?.name ?? "") },
+                                               uniquingKeysWith: { first, _ in first }),
+                           webApps: BrowserPrivacy.webApps)
     }
 
     var isAskedElsewhere: Bool { !marks.appsThatAsk.isEmpty }
@@ -144,7 +148,7 @@ final class GnomonLink {
     /// (then also when it closed: `window` as it was last seen).
     func followChanged(_ window: DockWindow, isOn: Bool) {
         let engine = WindowEngine.shared
-        server.tellFollowers(.follow(isOn: isOn, window, spaces: engine.spaces, focused: engine.focusedWindow))
+        server.tellFollowers(.follow(isOn: isOn, window, spaces: engine.spaces, focused: engine.focusedWindow, privacy: learnPrivacy()))
     }
 
     private func answer(_ request: LinkRequest, client: Int) async -> LinkReply {
@@ -152,10 +156,7 @@ final class GnomonLink {
         switch request {
         case .windows:
             engine.refresh()
-            learnPrivacy()
-            return .windows(engine.windowsByRecency(), spaces: engine.spaces, focused: engine.focusedWindow, isPrivate: privacy,
-                            blurred: Dictionary(AppSettings.shared.privateApps.map { ($0, PinnedApp(bundleID: $0)?.name ?? "") },
-                                                uniquingKeysWith: { first, _ in first }))
+            return .windows(engine.windowsByRecency(), spaces: engine.spaces, focused: engine.focusedWindow, privacy: learnPrivacy())
         case .focus(let id):
             return await focus(id)
         case .marks(let new, let skipped):
@@ -167,7 +168,8 @@ final class GnomonLink {
             return skipped == 0 ? .ok : .skipped(skipped)
         case .follows:
             engine.refresh()
-            return .follows(engine.windows.filter { engine.follows[$0.id] != nil }, spaces: engine.spaces, focused: engine.focusedWindow)
+            return .follows(engine.windows.filter { engine.follows[$0.id] != nil }, spaces: engine.spaces, focused: engine.focusedWindow,
+                            privacy: learnPrivacy())
         }
     }
 

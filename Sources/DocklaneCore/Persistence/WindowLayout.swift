@@ -128,7 +128,17 @@ public struct DisplayLayoutStore: Codable, Equatable, Sendable {
                         isAcceptable: { $0.version <= currentVersion }).value ?? DisplayLayoutStore()
     }
 
-    public func save(to defaults: UserDefaults, key: String) {
-        if let data = try? JSONEncoder().encode(self) { defaults.set(data, forKey: key) }
+    /// Without the titles of the windows that `hides` names: they are not for the disk. After a restart those find
+    /// their place by their app and order.
+    public func save(to defaults: UserDefaults, key: String, hidingTitles hides: (SavedWindow) -> Bool) {
+        var copy = self
+        copy.layouts = layouts.mapValues { layout in
+            layout.map { window in
+                guard hides(window) else { return window }
+                return SavedWindow(bundleID: window.bundleID, appName: window.appName, title: "", frame: window.frame,
+                                   display: window.display, relativeFrame: window.relativeFrame)
+            }
+        }
+        if let data = try? JSONEncoder().encode(copy) { defaults.set(data, forKey: key) }
     }
 }
